@@ -15,6 +15,7 @@ const STATS = RDYRCT_SITE ? "https://stats.brnr.dev" : "";
 const FAZIER = RDYRCT_SITE ? "https://fazier.com" : "";
 const PEERPUSH = RDYRCT_SITE ? "https://peerpush.com" : "";
 const LAUNCHSTAG = RDYRCT_SITE ? "https://launchstag.com" : "";
+const BETTERLAUNCH = RDYRCT_SITE ? "https://www.betterlaunch.co" : "";
 
 const TURNSTILE = "https://challenges.cloudflare.com";
 
@@ -38,7 +39,7 @@ function buildCsp(turnstile: string): string {
     "default-src 'self'",
     scriptSrc,
     "style-src 'self' 'unsafe-inline'",
-    directive("img-src 'self' data:", POSTHOG, FAZIER, PEERPUSH, LAUNCHSTAG),
+    directive("img-src 'self' data:", POSTHOG, FAZIER, PEERPUSH, LAUNCHSTAG, BETTERLAUNCH),
     "font-src 'self'",
     directive("connect-src 'self'", POSTHOG, SENTRY, STATS),
     ...(turnstile ? [directive("frame-src", turnstile)] : []),

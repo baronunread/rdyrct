@@ -176,6 +176,7 @@ test("the homepage credits its directories in the served HTML, followed", async 
     "https://fazier.com/launches/rdyrct.com",
     "https://peerpush.com/p/rdyrct",
     "https://launchstag.com/p/rdyrct",
+    "https://www.betterlaunch.co/product/rdyrct",
     "https://launched.tools/tools/rdyrct",
   ]) {
     expect(anchor(href), href).not.toBe("");
@@ -189,6 +190,10 @@ test("the homepage credits its directories in the served HTML, followed", async 
   expect(res.headers()["content-security-policy"]).toMatch(/img-src[^;]*https:\/\/peerpush\.com/);
   expect(home).toContain('src="https://launchstag.com/badge-light.svg"');
   expect(home).toContain('src="https://launchstag.com/badge-dark.svg"');
+  expect(home).toContain('src="https://www.betterlaunch.co/badge-discover-dark.svg"');
+  expect(res.headers()["content-security-policy"]).toMatch(
+    /img-src[^;]*https:\/\/www\.betterlaunch\.co/,
+  );
   // Every badge link is in the carousel's first row. The closing copy is hidden
   // from screen readers and tabs but not inert: its badges must still take a click.
   const [, firstRow = "", copyAttrs = "", copyRow = ""] =
@@ -199,13 +204,14 @@ test("the homepage credits its directories in the served HTML, followed", async 
     "https://fazier.com/launches/rdyrct.com",
     "https://peerpush.com/p/rdyrct",
     "https://launchstag.com/p/rdyrct",
+    "https://www.betterlaunch.co/product/rdyrct",
     "https://launched.tools/tools/rdyrct",
   ])
     expect(firstRow, href).toContain(`href="${href}"`);
   expect(copyAttrs).toContain('aria-hidden="true"');
   expect(copyAttrs).not.toContain("inert");
-  expect(copyRow.match(/<a /g)?.length).toBe(4);
-  expect(copyRow.match(/tabindex="-1"/g)?.length).toBe(4);
+  expect(copyRow.match(/<a /g)?.length).toBe(5);
+  expect(copyRow.match(/tabindex="-1"/g)?.length).toBe(5);
   expect(res.headers()["content-security-policy"]).toMatch(/img-src[^;]*https:\/\/launchstag\.com/);
   expect(home).toContain("Featured on launched.tools");
   for (const dropped of ["turbo0.com", "dang.ai"]) expect(home).not.toContain(dropped);
@@ -215,5 +221,6 @@ test("the homepage credits its directories in the served HTML, followed", async 
   expect(pricing).not.toContain("fazier.com/launches");
   expect(pricing).not.toContain("peerpush.com/p/rdyrct");
   expect(pricing).not.toContain("launchstag.com/p/rdyrct");
+  expect(pricing).not.toContain("betterlaunch.co/product/rdyrct");
   expect(pricing).not.toContain("launched.tools/tools/rdyrct");
 });

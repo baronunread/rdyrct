@@ -174,6 +174,38 @@ function LaunchstagBadge({ tabIndex }: BadgeProps) {
   );
 }
 
+// Their embed code uses the dark image; the light one is the same badge on a light background.
+// img-src allows www.betterlaunch.co for rdyrct.com's build alone.
+function BetterLaunchBadge({ tabIndex }: BadgeProps) {
+  const img = "h-[2.375rem] w-auto";
+  return (
+    <a
+      href="https://www.betterlaunch.co/product/rdyrct"
+      tabIndex={tabIndex}
+      target="_blank"
+      rel="noopener"
+      className="inline-flex shrink-0 rounded-md opacity-90 transition-opacity hover:opacity-100"
+    >
+      <img
+        src="https://www.betterlaunch.co/badge-discover-light.svg"
+        width={200}
+        height={56}
+        alt="Launching on Better Launch"
+        loading="lazy"
+        className={cn(img, "[:root[data-theme=dark]_&]:hidden")}
+      />
+      <img
+        src="https://www.betterlaunch.co/badge-discover-dark.svg"
+        width={200}
+        height={56}
+        alt="Launching on Better Launch"
+        loading="lazy"
+        className={cn(img, "hidden [:root[data-theme=dark]_&]:block")}
+      />
+    </a>
+  );
+}
+
 // From their embed code: markup and inline styles, no image, so it needs nothing from the CSP.
 function LaunchedToolsBadge({ tabIndex }: BadgeProps) {
   return (
@@ -227,6 +259,7 @@ function Badges({ tabIndex }: BadgeProps) {
       <FazierBadge tabIndex={tabIndex} />
       <PeerPushBadge tabIndex={tabIndex} />
       <LaunchstagBadge tabIndex={tabIndex} />
+      <BetterLaunchBadge tabIndex={tabIndex} />
       <LaunchedToolsBadge tabIndex={tabIndex} />
     </>
   );
