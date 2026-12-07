@@ -127,6 +127,8 @@ Hierarchy comes from typography before surfaces. Do not wrap every section in a 
 
 **Structure is information.** Numbered markers belong on a real sequence and nowhere else.
 
+**Keep what stays on screen on whole pixels.** Centre an icon or a line of text in a box whose height differs from it by an even number: a 16px icon in a 36px button, a line as tall as the mark beside it. An odd difference puts it on a half pixel, which Chrome on Windows rounds one way on the page and the other in a view transition's snapshot, so it jumps a pixel on every page change. It matters most in the header and anything else that stays put through a transition. blocco's header had exactly this (its logo text at y=20.5, its search icon at x.5).
+
 **The marketing header is part of the page at the top and a frosted pill once it scrolls** (`components/landing-header.tsx`), modelled on getopen.so. At the top it is transparent and `max-w-5xl`: the logo and the nav together on the left, the nav as plain muted text links (the current page in `--text`, no well, no tab), the actions on the right. Past 8px it shrinks to a `max-w-3xl` pill 12px below the edge, shorter, with a translucent `bg-surface/70`, `backdrop-blur-xl backdrop-saturate-150`, a faint edge, a light inset rim and a soft shadow; width, spacing and surface ease together over 700ms on `cubic-bezier(0.32,0.72,0,1)`, so the logo moves only with the shrink. "Product" opens a panel of the deeper pages, kept open on the way to it by `useSafeHover`. On a phone the same pill grows down into a full-width card holding every page, Log in and Get started (`components/phone-menu.tsx`); the current page carries the mark's accent dot. Add a page to `components/marketing-nav.ts` and both get it. Do not add a second glass surface on the strength of this one.
 
 ## Light on the marketing pages
@@ -237,7 +239,7 @@ Do not ship these, whoever asked:
 - Tiny muted prose used to make density fit. Rewrite instead.
 - Arbitrary font sizes or numeric weights outside the scale.
 - Stock imagery, decorative illustration, or a fake product screenshot. The anonymous shortener is a working demo; use the real thing.
-- Remote fonts, images, scripts or fetches. The CSP forbids them and the failure is silent. The one exception is Fazier's launch badge in the landing footer (`FazierBadge` in `ui/footer.tsx`), allowed in img-src for rdyrct.com's build only, because their verifier needs their own image.
+- Remote fonts, images, scripts or fetches. The CSP forbids them and the failure is silent. The one exception is the directory badges in the landing footer's carousel (`BadgeCarousel` in `ui/footer.tsx`): Fazier's, PeerPush's and Launchstag's images are allowed in img-src for rdyrct.com's build only, because each verifier needs its own image. Keep every badge in the prerendered HTML; the verifiers read that, not the running page.
 
 Restraint here is precise hierarchy, good typography, clear evidence and strong alignment. It is not merely cream, thin rules and empty margins.
 

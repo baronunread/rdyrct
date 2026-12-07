@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import Cropper, { type Area } from "react-easy-crop";
+import { dataUrlOf } from "@/app/lib/data-url";
 import { errorMessage } from "@/app/lib/error-message";
 import { AVATAR_MAX_DIMENSION } from "@/shared/types";
 import { ImagePlus, Trash2 } from "@/app/ui/icons";
@@ -7,7 +8,6 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { useToast } from "../ui/toast";
 
-/** Draw the chosen crop rectangle onto a square canvas and hand back a WebP. */
 async function cropToWebp(src: string, area: Area): Promise<Blob> {
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
@@ -141,7 +141,6 @@ export function AvatarPictureDialog({
   onApply,
   onRemove,
 }: {
-  /** There is a picture to remove: a saved one, or a staged crop. */
   hasImage: boolean;
   onClose: () => void;
   onApply: (blob: Blob) => void;
@@ -154,7 +153,7 @@ export function AvatarPictureDialog({
   const loadFile = (file: File | undefined) => {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => setSrc(String(reader.result));
+    reader.onload = () => setSrc(dataUrlOf(reader));
     reader.onerror = () => toast("Could not read this image", "error");
     reader.readAsDataURL(file);
   };

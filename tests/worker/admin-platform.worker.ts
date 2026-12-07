@@ -28,12 +28,6 @@ import {
   unreachableBilling,
 } from "./support";
 
-/**
- * What the redesigned platform-admin screens read: the usage range, the
- * per-row extras on the Users and Organizations lists, the link counts, and
- * Polar's plan changes in the audit log.
- */
-
 const DAY = 86_400_000;
 const dayKey = (daysAgo: number) => new Date(Date.now() - daysAgo * DAY).toISOString().slice(0, 10);
 
@@ -49,7 +43,6 @@ async function admin<T>(path: string, cookie: string): Promise<T> {
   return jsonBody<T>(res);
 }
 
-/** org-1 (owned by free-1, from freeOwnerCookie) with three links. */
 async function seedLinks() {
   const db = testDb();
   await db.insert(schema.links).values([
@@ -97,7 +90,6 @@ async function seedLinks() {
   ]);
 }
 
-/** Clicks on the rollups, which is all the admin figures read. */
 async function seedClicks() {
   const db = testDb();
   await db.insert(schema.clickDaily).values([
@@ -150,6 +142,34 @@ describe("GET /api/admin/usage?days=", () => {
     expect(sum(quarter.linkSeries)).toBe(3);
     expect(quarter.topOrgs).toEqual([{ id: "org-1", name: "Test", clicks: 23, plan: "free" }]);
     expect(quarter.topLinks.map((l) => l.slug)).toEqual(["c", "b", "a"]);
+  });
+
+  // A spam campaign's clicks are not usage: once a ban disables the org, the
+  // platform figures stop counting its links and clicks.
+  it("leaves out a banned person and the org their ban disabled", async () => {
+    await freeOwnerCookie();
+    await seedLinks();
+    await seedClicks();
+    const cookie = await adminCookie();
+    const before = await admin<AdminUsage>("/admin/usage?days=90", cookie);
+
+    await env.DB.prepare(
+      "update user set banned = 1 where id = (select user_id from org_members where org_id = 'org-1' and role = 'owner')",
+    ).run();
+    await env.DB.prepare("update orgs set disabled_at = ? where id = 'org-1'")
+      .bind(Date.now())
+      .run();
+
+    const quarter = await admin<AdminUsage>("/admin/usage?days=90", cookie);
+    expect(quarter.users).toBe(before.users - 1);
+    expect(quarter.orgs).toBe(before.orgs - 1);
+    expect(sum(quarter.series)).toBe(0);
+    expect(sum(quarter.botSeries)).toBe(0);
+    expect(sum(quarter.linkSeries)).toBe(0);
+    expect(quarter.topOrgs).toEqual([]);
+    expect(quarter.topLinks).toEqual([]);
+    expect(quarter.links).toBe(0);
+    expect(quarter.clicks7d).toBe(0);
   });
 
   it("splits the range's sign-ups by the plan each holds", async () => {
@@ -259,7 +279,6 @@ describe("GET /api/admin/orgs", () => {
         graceEndsAt: now - 10 * DAY,
         reconciledAt: now,
       },
-      // Inside its plan: a row is no verdict on its own.
       { orgId: "org-1", plan: "free", overJson: "{}", graceEndsAt: null, reconciledAt: now },
     ]);
     await db.insert(schema.domains).values([
@@ -291,7 +310,6 @@ describe("GET /api/admin/orgs", () => {
       lockedAt: null,
       domainStoppedAt: null,
     });
-    // Still in its grace period: the locked domain serves until it ends.
     expect(byId.get("org-grace")).toMatchObject({
       overPlan: true,
       graceEndsAt: now + 10 * DAY,
@@ -336,7 +354,6 @@ describe("GET /api/admin/links/counts and the list's filters", () => {
     const ids = async (query: string) =>
       (await admin<AdminLinkRow[]>(`/admin/links?q=${query}`, cookie)).map((l) => l.id);
     expect(await ids("&reported=1")).toEqual(["link-c"]);
-    // A DNS blocklist hit scores the same, and is not Google's.
     expect(await ids("&flagged=1&sort=risk")).toEqual(["link-a"]);
   });
 
@@ -345,8 +362,6 @@ describe("GET /api/admin/links/counts and the list's filters", () => {
     expect((await get("/admin/links/counts", cookie)).status).toBe(404);
   });
 });
-
-/* ─────────── plan changes in the audit log ─────────── */
 
 const auditRows = (cookie: string) => admin<AdminActionRow[]>("/admin/audit", cookie);
 
@@ -386,7 +401,6 @@ describe("plan.change", () => {
       { ...billingEnv(), BILLING: unreachableBilling },
     );
     expect(res.status).toBe(200);
-    // A second pass over the same plan has nothing new to say.
     await reconcileUser(env, testDb(), "free-1");
 
     const [entry, ...rest] = planChanges(await auditRows(await adminCookie()));

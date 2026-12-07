@@ -1,19 +1,18 @@
 /**
- * The stale-chunk recovery rule: when a lazy route chunk 404s after a deploy,
- * the error boundary forces a reload onto the current build, counted per
- * failure. A route on `lazyRouteComponent` may already have spent its own
- * single built-in reload before this ever runs, and a first reload can race a
- * deploy that is still landing, so the budget is more than one. If the same
- * chunk is still missing after every attempt (a genuinely broken deploy), it
- * stops reloading so the tab doesn't loop and falls through to the notice;
- * the next deploy, with new chunk names, gets its own budget.
- *
- * `vite dev` masks this in the browser: its own error overlay catches the
- * failed dynamic import before React does, so an e2e can't see the boundary.
- * This tests the guard, which is the whole of the new logic.
+ * `vite dev` masks this in the browser, so an e2e cannot see the boundary: this tests
+ * the guard. The budget is more than one reload because a `lazyRouteComponent` may
+ * have spent its own, and a first reload can race a deploy still landing.
  */
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { reloadForNewVersion } from "../src/app/lib/new-version";
+import {
+  dismissNewVersion,
+  forgetBlockedTarget,
+  getNewVersion,
+  isChunkLoadError,
+  reloadForNewVersion,
+  reloadNow,
+  signalNewVersionAvailable,
+} from "../src/app/lib/new-version";
 
 const A = "Failed to fetch dynamically imported module: /assets/links-a1b2c3.js";
 const B = "Failed to fetch dynamically imported module: /assets/domains-d4e5f6.js";
@@ -43,8 +42,6 @@ test("reloads a bounded number of times per failure, then refuses so the tab can
   expect(reloadForNewVersion(A)).toBe(true);
   expect(reloads).toBe(2);
 
-  // Same failure, chunk still missing after every attempt: no more reloads,
-  // caller falls back to the notice.
   expect(reloadForNewVersion(A)).toBe(false);
   expect(reloads).toBe(2);
 });
@@ -77,4 +74,44 @@ test("shows the notice instead of reloading when sessionStorage is unavailable",
   // No way to count the attempt, so an unguarded one could loop: fall back.
   expect(reloadForNewVersion(A)).toBe(false);
   expect(reloads).toBe(0);
+});
+
+test("recognises a deleted chunk in each engine's wording, as production serves it", () => {
+  // A chunk gone after a deploy comes back as the SPA's HTML with a 200.
+  // Messages copied from Chromium, Firefox and WebKit importing one.
+  const url = "https://rdyrct.com/assets/pricing-CUkH27n3.js";
+  for (const message of [
+    `Failed to fetch dynamically imported module: ${url}`,
+    `error loading dynamically imported module: ${url}`,
+    `'text/html' is not a valid JavaScript MIME type for module script '${url}'.`,
+    "Importing a module script failed.",
+  ])
+    expect(isChunkLoadError(new TypeError(message))).toBe(true);
+  expect(isChunkLoadError(new TypeError("Cannot read properties of undefined"))).toBe(false);
+});
+
+test("a later signal with no page keeps the page a blocked click was opening", () => {
+  let assigned = "";
+  Object.assign(globalThis.window, { location: { assign: (href: string) => (assigned = href) } });
+  signalNewVersionAvailable("/pricing");
+  // Vite's preloadError for the same chunk, which Safari fires afterwards.
+  signalNewVersionAvailable();
+  reloadNow();
+  expect(assigned).toBe("/pricing");
+  dismissNewVersion();
+});
+
+test("a navigation that went through after a blocked one reloads the page on screen", () => {
+  let reloaded = false;
+  let assigned = "";
+  Object.assign(globalThis.window, {
+    location: { assign: (href: string) => (assigned = href), reload: () => (reloaded = true) },
+  });
+  signalNewVersionAvailable("/pricing");
+  forgetBlockedTarget();
+  reloadNow();
+  expect(assigned).toBe("");
+  expect(reloaded).toBe(true);
+  expect(getNewVersion()).toBe(true);
+  dismissNewVersion();
 });
