@@ -329,7 +329,7 @@ test("the docs are reachable from the landing, the roadmap from the footer", asy
   await expect(page).toHaveURL(/\/docs$/);
   const domains = page.locator("#domains");
   await expect(domains.getByRole("heading", { name: "Custom domains" })).toBeVisible();
-  await expect(domains).toContainText("add the CNAME record that page shows");
+  await expect(domains).toContainText("to rdyrct.com");
 
   await page.goto("/pricing");
   await page.locator("footer").getByRole("link", { name: "Roadmap" }).click();

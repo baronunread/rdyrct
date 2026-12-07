@@ -30,7 +30,7 @@ Prefer a terminal? `bun run setup` does the same from a clone: see [Deploy to Cl
 - **Short links** with custom or random slugs, optional UTM parameters (source, medium, campaign, term, content) applied at redirect time.
 - **Grouped link addresses**: renaming a link keeps the old slug redirecting for 48 hours before it's freed, and a link can carry extra aliases that all redirect to the same destination.
 - **QR codes** per link, with live preview and PNG/SVG download. Paid plans add a logo in the center and custom dot styles and colors.
-- **Custom domains** (paid plans: 1 on Hobby, 5 on Pro): connect `links.yourbrand.com` via Cloudflare for SaaS, with slugs namespaced per domain. On rdyrct.com, add the hostname on the Domains page, then add the CNAME record it shows at your DNS provider; rdyrct issues the certificate. Nothing to do in Cloudflare.
+- **Custom domains** (paid plans: 1 on Hobby, 5 on Pro): connect `links.yourbrand.com` via Cloudflare for SaaS, with slugs namespaced per domain. On rdyrct.com, add the hostname on the Domains page, then add a CNAME from it to `rdyrct.com` at your DNS provider; rdyrct issues the certificate. Nothing to do in Cloudflare.
 - **Link import and export**: bring links in from Bitly, Short.io, Rebrandly, Dub or any CSV (paid plans, up to 20,000 rows), and export them to CSV.
 - **REST API and MCP server**: API keys for the REST API (each acts as its account, with that account's roles), and a hosted MCP server at `/api/mcp` with OAuth. See `/docs`.
 - **Organizations** with `owner` / `admin` / `member` / `viewer` roles: admins manage the team, domains, and billing; members manage links; viewers read.

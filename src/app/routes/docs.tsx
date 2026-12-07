@@ -343,8 +343,10 @@ Accept: application/json, text/event-stream`}</CodeBlock>
                         page.
                       </li>
                       <li>
-                        At the domain's DNS provider, add the CNAME record that page shows. Nothing
-                        to set up in Cloudflare.
+                        At the domain's DNS provider, add a CNAME from{" "}
+                        <code className="font-mono">go.yourbrand.com</code> to{" "}
+                        <code className="font-mono">rdyrct.com</code> (the Domains page shows it
+                        too). Nothing to set up in Cloudflare.
                       </li>
                       <li>
                         rdyrct sees the record, usually within minutes, and issues the TLS

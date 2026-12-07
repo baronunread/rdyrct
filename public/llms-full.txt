@@ -25,7 +25,7 @@ organization can hold, and how far back its click analytics go.
   nobody can claim or squat a word there.
 - On a custom domain (Hobby and Pro), the organization chooses its own slugs.
 - To add a custom domain on rdyrct.com (Hobby and Pro only), an owner or admin
-  adds the hostname on the Domains page, then adds the CNAME record it shows at
+  adds the hostname on the Domains page, then adds a CNAME from that hostname to rdyrct.com at
   the domain's DNS provider. rdyrct sees the record and issues the TLS
   certificate through Cloudflare for SaaS. Nothing to set up in Cloudflare.
 - Paid plans (Hobby and Pro) can import links from Bitly, Short.io, Rebrandly,

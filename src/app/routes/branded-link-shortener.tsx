@@ -14,11 +14,11 @@ const PATH = "/branded-link-shortener";
 const STEPS = [
   {
     title: "Add the hostname in rdyrct",
-    body: "On the Domains page, type a hostname you own, such as go.yourcompany.com. rdyrct shows the CNAME record to add.",
+    body: "On the Domains page, type a hostname you own, such as go.yourcompany.com. rdyrct shows the record to add, with a copy button.",
   },
   {
     title: "Add the CNAME record",
-    body: "At your DNS provider, add that record. We see it, usually within minutes, and issue a TLS certificate. Nothing to renew, ever.",
+    body: "At your DNS provider, add a CNAME from go.yourcompany.com to rdyrct.com. We see it, usually within minutes, and issue a TLS certificate. Nothing to renew, ever.",
   },
   {
     title: "Make links with words you choose",
