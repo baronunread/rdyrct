@@ -148,8 +148,10 @@ Put short links on your own domain, such as go.yourcompany.com/spring, instead o
 
 ## Set up in three steps
 
-1. At your DNS provider, add a CNAME record for a hostname you own.
-2. Add the hostname in rdyrct. We see the record and issue a TLS certificate for it.
+Custom domains come with the paid plans: 1 on Hobby ($4 a month), 5 on Pro ($9 a month). The free plan uses our shared domain. An owner or admin adds the domain.
+
+1. On the Domains page in rdyrct, add a hostname you own, such as go.yourcompany.com. rdyrct shows the CNAME record to add.
+2. At your DNS provider, add that record. We see it, usually within minutes, and issue a TLS certificate.
 3. Make links with words you choose. Each gets a QR code and click analytics by country, referrer and device.
 
 ## What it costs
@@ -312,7 +314,17 @@ Accept: application/json, text/event-stream
     "arguments": { "destination": "https://example.com/blog/post" }
   }
 }
-\`\`\``,
+\`\`\`
+
+## Custom domains
+
+On rdyrct.com, custom domains come with the paid plans: 1 on Hobby, 5 on Pro. The free plan uses the shared domain.
+
+1. An owner or admin adds a hostname you own, such as go.yourbrand.com, on the [Domains](/domains) page.
+2. At the domain's DNS provider, add the CNAME record that page shows. Nothing to set up in Cloudflare.
+3. rdyrct sees the record, usually within minutes, and issues the TLS certificate. Then links on that domain take any slug you choose.
+
+Through the REST API: \`POST /api/orgs/:orgId/domains\` with \`{"hostname": "go.yourbrand.com"}\`, then \`GET /api/orgs/:orgId/domains/:id/records\` for the record to add.`,
   },
   "/changelog": {
     title: "rdyrct changelog - what changed in each release",

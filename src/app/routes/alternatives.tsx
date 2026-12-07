@@ -106,6 +106,10 @@ const ALTERNATIVES = {
         "Does rdyrct have an API?",
         "Yes, on every plan, along with an MCP server for AI assistants.",
       ],
+      [
+        "How many organizations does each rdyrct plan include?",
+        `One, on Free, Hobby and Pro alike. Only its owner pays, and teammates join it. For several organizations, email us about Enterprise.`,
+      ],
     ],
     blog: { href: "/blog/migrate-from-bitly", label: "How to migrate from Bitly" },
   },
@@ -549,7 +553,8 @@ function AlternativePage({ data }: { data: Alternative }) {
           </Table>
           <p className="text-xs text-muted">
             {data.name} figures from {data.pricingUrl}, {data.checked ?? CHECKED}. rdyrct figures
-            from our pricing page.
+            from our pricing page. Every rdyrct plan includes {PLAN_LIMITS.pro.orgs} organization;
+            several is Enterprise.
           </p>
         </FrameSection>
 

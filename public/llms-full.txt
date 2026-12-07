@@ -24,7 +24,10 @@ organization can hold, and how far back its click analytics go.
 - On the shared rdyr.cc domain, slugs are always random on every plan;
   nobody can claim or squat a word there.
 - On a custom domain (Hobby and Pro), the organization chooses its own slugs.
-- A custom domain is verified and activated through Cloudflare for SaaS.
+- To add a custom domain on rdyrct.com (Hobby and Pro only), an owner or admin
+  adds the hostname on the Domains page, then adds the CNAME record it shows at
+  the domain's DNS provider. rdyrct sees the record and issues the TLS
+  certificate through Cloudflare for SaaS. Nothing to set up in Cloudflare.
 - Paid plans (Hobby and Pro) can import links from Bitly, Short.io, Rebrandly,
   Dub or any CSV file, up to 20,000 rows at a time. Every plan can export its
   links to CSV.
@@ -51,7 +54,8 @@ organization can hold, and how far back its click analytics go.
 
 ## Analytics
 
-- Every click records country, referrer, device, and timestamp only.
+- Every click records country, referrer, device type (mobile, tablet or
+  desktop), and timestamp only. No browser, operating system or IP address.
 - rdyrct never stores an IP address or a precise location.
 - How far back analytics go depends on plan: 7 days (Free), 30 days (Hobby),
   365 days (Pro).

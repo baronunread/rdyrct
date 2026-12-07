@@ -102,3 +102,9 @@ test("the landing, pricing and QR pages fit a 360px phone", async ({ page }) => 
     expect(width, path).toBeLessThanOrEqual(360);
   }
 });
+
+test("the pricing page says every plan includes one organization", async ({ page }) => {
+  await page.goto("/pricing");
+  await expect(page.getByText(/Every plan includes 1 organization/)).toBeVisible();
+  await expect(page.getByText(/Free, Hobby and Pro each include 1 organization/)).toBeVisible();
+});
