@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../src/worker/db/schema";
 import { applyStorageMessage, syncLinkMsg } from "../../src/worker/storage";
 import { claimAnonLink } from "../../src/worker/routes/shorten";
+import { isBlockedHost } from "../../src/worker/abuse-hold";
 import {
   adminCookie,
   applyTestMigrations,
@@ -15,18 +16,16 @@ import {
   freeOwnerCookie,
   jsonBody,
   overrideEnv,
+  testDb,
   testEnv,
 } from "./support";
+import type { ApiInit } from "./support";
 
-/**
- * What puts links on hold, and what an admin's abuse decision does (the
- * 2026-10-18 follow-up): a scam-shaped destination is created on hold, a
- * blocked host cannot be linked. Bans have their own spec (ban.worker.ts).
- */
+// Bans have their own spec (ban.worker.ts).
 
 const SCAM = "https://phonepewheel-production.up.railway.app/";
 
-const api = (path: string, cookie: string, init: RequestInit = {}) =>
+const api = (path: string, cookie: string, init: ApiInit = {}) =>
   fetchWorker(
     new Request(`http://localhost/api${path}`, {
       ...init,
@@ -37,7 +36,7 @@ const api = (path: string, cookie: string, init: RequestInit = {}) =>
 const createLink = (cookie: string, destination: string) =>
   api("/orgs/org-1/links", cookie, { method: "POST", body: JSON.stringify({ destination }) });
 
-const admin = (path: string, cookie: string, init: RequestInit = {}) =>
+const admin = (path: string, cookie: string, init: ApiInit = {}) =>
   api(`/admin${path}`, cookie, init);
 
 const row = (sql: string, ...binds: (string | number)[]) =>
@@ -52,13 +51,12 @@ async function syncKv(slug: string) {
 const realFetch = globalThis.fetch;
 
 beforeEach(async () => {
-  reset();
+  await reset();
   await applyTestMigrations();
   globalThis.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
-    // An answer the scorer reads as "no verdict", not a throw: the scoring
-    // runs after the response, and a rejection landing once the test has
-    // ended is an unhandled error.
+    // "No verdict", not a throw: scoring runs after the response, and a late
+    // rejection is an unhandled error.
     if (url.startsWith("https://security.cloudflare-dns.com"))
       return new Response("", { status: 503 });
     return realFetch(input, init);
@@ -79,7 +77,6 @@ describe("a scam-shaped destination", () => {
 
     expect(res.status).toBe(201);
     await syncKv(link.slug);
-    // Held (#344): the key answers "under review" and has no destination in it.
     expect(await env.LINKS.get(`slug:${link.slug}`)).toBe(
       JSON.stringify({ held: true, linkId: link.id, expiresAt: null }),
     );
@@ -136,6 +133,25 @@ describe("the blocklist", () => {
     const res = await createLink(owner, "https://scam.example/other/path");
     expect(res.status).toBe(422);
     expect((await createLink(owner, "https://fine.example/")).status).toBe(201);
+  });
+
+  it("covers every subdomain of a blocked host, and nothing beside it", async () => {
+    const owner = await freeOwnerCookie();
+    await env.DB.prepare(
+      "insert into blocked_hosts (host, reason, created_at) values ('scam.example.com', 'x', 0)",
+    ).run();
+    const db = testDb();
+    expect(await isBlockedHost(db, "https://scam.example.com/x")).toBe(true);
+    expect(await isBlockedHost(db, "https://m.scam.example.com/x")).toBe(true);
+    expect(await isBlockedHost(db, "https://a.b.cdn.scam.example.com/x")).toBe(true);
+    expect(await isBlockedHost(db, "https://notscam.example.com/x")).toBe(false);
+    expect(await isBlockedHost(db, "https://example.com/x")).toBe(false);
+    expect(await isBlockedHost(db, "https://scam.example.com.evil.test/x")).toBe(false);
+
+    const res = await createLink(owner, "https://m.scam.example.com/x");
+    expect(res.status).toBe(422);
+    expect((await jsonBody<{ code: string }>(res)).code).toBe("blocked_destination");
+    expect((await createLink(owner, "https://example.com/x")).status).toBe(201);
   });
 
   it("can be listed and a mistaken entry removed", async () => {
@@ -220,7 +236,6 @@ describe("the anonymous shortener", () => {
 
     expect(link?.suspendedAt).not.toBeNull();
     expect(link?.suspendReason).toContain("phonepe");
-    // And KV serves the hold, not the plain redirect the anonymous link had.
     expect(await env.LINKS.get("slug:stok1", "json")).toMatchObject({ held: true });
     mail.restore();
   });

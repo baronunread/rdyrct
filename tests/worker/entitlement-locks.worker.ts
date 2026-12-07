@@ -12,16 +12,10 @@ import {
   TEST_PASSWORD,
   testDb,
 } from "./support";
-import type { CurrentUser, DomainDTO, LinkInput } from "../../src/shared/types";
+import type { CurrentUser, DomainDTO, JsonValue, LinkInput } from "../../src/shared/types";
 
-/**
- * What a lock does once reconciliation has written it: the redirect path's
- * verdict (#159), the org-wide read-only state (#160), who may still be
- * handed write access (#161), and the QR styling that survives a save (#162).
- *
- * The pass itself is covered in reconcile.worker.ts. These are the places
- * that read what it wrote.
- */
+// What reads a lock once reconciliation has written it (#159, #160, #161, #162).
+// The pass itself is covered in reconcile.worker.ts.
 
 const HOUR = 60 * 60 * 1000;
 
@@ -89,8 +83,7 @@ describe("a locked custom domain (#159)", () => {
     await publish(Date.now() - HOUR);
     const res = await hit();
     expect(res.status).toBe(404);
-    // The root redirect goes with it: the whole host stops answering, not
-    // just the slug.
+    // The root redirect goes too: the whole host stops answering.
     const root = await fetchWorker(
       new Request("http://go.example.com/", { headers: { host: "go.example.com" } }),
     );
@@ -145,7 +138,9 @@ describe("a locked org (#160)", () => {
     );
     const body = await jsonBody<CurrentUser>(res);
     // Sorted: currentUserFor has no ORDER BY, so row order is incidental.
-    expect(body.orgs.map((o) => [o.id, o.locked]).sort()).toEqual([
+    expect(
+      body.orgs.map((o) => [o.id, o.locked] as const).sort((x, y) => x[0].localeCompare(y[0])),
+    ).toEqual([
       ["org-1", false],
       ["org-2", true],
     ]);
@@ -224,8 +219,7 @@ describe("who may write in an over-cap org (#161)", () => {
       ["owner-1", "owner", null],
       ["m1", "viewer", null],
       ["m2", "member", null],
-      // An explicit choice replaces the recorded one, so a later upgrade has
-      // nothing of its own to restore over it.
+      // An explicit choice replaces the recorded role, so an upgrade restores nothing over it.
       ["m3", "member", null],
     ]);
   });
@@ -267,7 +261,6 @@ describe("QR styling on a downgraded plan (#162)", () => {
     });
     expect(res.status).toBe(200);
     const [row] = await testDb().select().from(schema.links).where(eq(schema.links.id, "link-1"));
-    // The wipe this replaced: a title edit used to blank all of these.
     expect([row.title, row.qrStyle, row.qrColor]).toEqual(["Autumn sale", "dots", "#ff0000"]);
   });
 
@@ -302,9 +295,7 @@ describe("QR styling on a downgraded plan (#162)", () => {
           body: JSON.stringify(body),
         }),
       );
-    // Renaming the org while its stored defaults ride along unchanged.
     expect((await patch({ name: "Renamed", qrStyle: "dots" })).status).toBe(200);
-    // An actual change is still refused, on the same plan.
     expect((await patch({ qrStyle: "square" })).status).toBe(402);
     const [row] = await testDb().select().from(schema.orgs).where(eq(schema.orgs.id, "org-1"));
     expect([row.name, row.qrStyle]).toEqual(["Renamed", "dots"]);
@@ -346,5 +337,101 @@ describe("a locked domain takes no new links (#159)", () => {
       new Request("http://localhost/api/orgs/org-1/domains", { headers: { cookie } }),
     );
     expect((await jsonBody<DomainDTO[]>(res))[0].lockedAt).toBe(1);
+  });
+});
+
+describe("a link already on a locked domain stays editable (#485)", () => {
+  const send = (cookie: string, method: string, path: string, body?: JsonValue) =>
+    fetchWorker(
+      new Request(`http://localhost/api/orgs/org-1${path}`, {
+        method,
+        headers: { cookie, "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
+
+  const kv = (slug: string) => env.LINKS.get(`slug:go.example.com:${slug}`);
+
+  async function addresses(linkId: string) {
+    return testDb()
+      .select()
+      .from(schema.linkAddresses)
+      .where(eq(schema.linkAddresses.linkId, linkId));
+  }
+
+  async function linkOnLockedDomain() {
+    const cookie = await seedOwner("pro");
+    await env.DB.prepare(
+      "insert into domains (id, org_id, hostname, status, created_at) values ('dom-1', 'org-1', 'go.example.com', 'active', 0)",
+    ).run();
+    const created = await send(cookie, "POST", "/links", {
+      destination: "https://example.com/a",
+      domainId: "dom-1",
+      slug: "first",
+    });
+    const { id } = await jsonBody<{ id: string }>(created);
+    expect((await send(cookie, "PATCH", `/links/${id}`, { slug: "second" })).status).toBe(200);
+    expect((await send(cookie, "POST", `/links/${id}/addresses`, { slug: "extra" })).status).toBe(
+      201,
+    );
+    await env.DB.prepare("update domains set locked_at = 1 where id = 'dom-1'").run();
+    const rows = await addresses(id);
+    const bySlug = (slug: string) => rows.find((a) => a.slug === slug)!.id;
+    return { cookie, linkId: id, temp: bySlug("first"), extra: bySlug("extra") };
+  }
+
+  it("edits the link, renaming it on the same domain", async () => {
+    const { cookie, linkId } = await linkOnLockedDomain();
+    const res = await send(cookie, "PATCH", `/links/${linkId}`, {
+      slug: "third",
+      destination: "https://example.com/b",
+    });
+    expect(res.status).toBe(200);
+    const primary = (await addresses(linkId)).find((a) => a.kind === "primary")!;
+    expect(primary.slug).toBe("third");
+    expect(JSON.parse((await kv("third"))!).url).toBe("https://example.com/b");
+    expect(JSON.parse((await kv("second"))!).url).toBe("https://example.com/b");
+  });
+
+  it("keeps a temporary alias forever, clearing its expiry in KV too", async () => {
+    const { cookie, linkId, temp } = await linkOnLockedDomain();
+    expect(JSON.parse((await kv("first"))!).expiresAt).toBeTypeOf("number");
+    const res = await send(cookie, "PATCH", `/links/${linkId}/addresses/${temp}`, {
+      kind: "permanent",
+    });
+    expect(res.status).toBe(200);
+    const row = (await addresses(linkId)).find((a) => a.id === temp)!;
+    expect([row.kind, row.expiresAt]).toEqual(["permanent_alias", null]);
+    expect(JSON.parse((await kv("first"))!).expiresAt ?? null).toBeNull();
+  });
+
+  it("promotes an alias to primary", async () => {
+    const { cookie, linkId, extra } = await linkOnLockedDomain();
+    const res = await send(cookie, "PATCH", `/links/${linkId}/addresses/${extra}`, {
+      kind: "primary",
+    });
+    expect(res.status).toBe(200);
+    const [link] = await testDb().select().from(schema.links).where(eq(schema.links.id, linkId));
+    expect(link.slug).toBe("extra");
+    expect(await kv("extra")).not.toBeNull();
+    expect(await kv("second")).not.toBeNull();
+  });
+
+  it("removes an alias from D1 and KV alike", async () => {
+    const { cookie, linkId, extra } = await linkOnLockedDomain();
+    expect(await kv("extra")).not.toBeNull();
+    const res = await send(cookie, "DELETE", `/links/${linkId}/addresses/${extra}`);
+    expect(res.status).toBe(200);
+    const row = (await addresses(linkId)).find((a) => a.id === extra)!;
+    expect(row.retiredAt).not.toBeNull();
+    expect(await kv("extra")).toBeNull();
+  });
+
+  it("still refuses a new alias there", async () => {
+    const { cookie, linkId } = await linkOnLockedDomain();
+    const res = await send(cookie, "POST", `/links/${linkId}/addresses`, { slug: "more" });
+    expect(res.status).toBe(402);
+    expect((await addresses(linkId)).some((a) => a.slug === "more")).toBe(false);
+    expect(await kv("more")).toBeNull();
   });
 });

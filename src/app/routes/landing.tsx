@@ -6,7 +6,15 @@ import { EnterpriseNote } from "../components/enterprise-note";
 import { SUPPORT_EMAIL } from "@/shared/support";
 import { Check, ChevronDown } from "@/app/ui/icons";
 import { LazyMotion, MotionConfig, domAnimation, m, useReducedMotion } from "motion/react";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { useHydrated } from "../lib/hydrated";
 import { useSeo } from "../lib/seo";
 import { useMarketingScroll } from "../lib/marketing-scroll";
@@ -42,12 +50,20 @@ import { AnonLinkBar } from "../components/anon-link-bar";
 import { formatNumber } from "../lib/numbers";
 import { exactCount } from "@/shared/click-usage";
 import { cn } from "../ui/cn";
+import { hasWebGpu } from "../lib/webgpu";
+import { ProductShowcase } from "../components/product-showcase";
 
-const HeroGlobe = lazy(() => import("../components/hero-globe"));
+// Decoration: if its chunk fails to load, the page goes on without it instead of the error screen.
+const HeroBackdrop = lazy<ComponentType>(() =>
+  import("../components/hero-gpu-effects")
+    .then((module) => ({ default: module.HeroBackdrop }))
+    .catch(() => ({ default: () => null })),
+);
+
 const faqs = [
   {
     q: "Is the free plan really free?",
-    a: `Yes: ${PLAN_LIMITS.free.links} links, ${PLAN_LIMITS.free.members} teammates, and ${PLAN_LIMITS.free.analyticsDays} days of click analytics, forever. No credit card required. Shared-domain links get random slugs; picking your own slug needs a custom domain (paid plans).`,
+    a: `Yes: ${PLAN_LIMITS.free.links} links, ${PLAN_LIMITS.free.members} members, and ${PLAN_LIMITS.free.analyticsDays} days of click analytics, forever. No credit card required. Shared-domain links get random slugs; picking your own slug needs a custom domain (paid plans).`,
   },
   {
     q: "What's the difference between Hobby and Pro?",
@@ -75,23 +91,27 @@ const faqs = [
   },
   {
     q: "Can I make a QR code with my logo?",
-    a: "Yes, on a paid plan: point the QR at a short link you own, and see how many scans a poster, flyer or packaging insert produced. If you just want a QR code that works and looks good, no tracking needed, our QR code generator is free and needs no account: pick the dot and corner style, set the colors, drop in a logo, and download a PNG or an SVG.",
+    a: "Yes, on a paid plan: point the QR at a short link you own, change where it goes after printing, and see how many scans a poster, flyer or packaging insert produced. If you only need a code that never changes, our QR code generator is free and needs no account: pick the dot and corner style, set the colors, drop in a logo, and download a PNG or an SVG. Its codes are fixed, so they cannot be edited or count scans.",
     aNode: (
       <>
-        Yes, on a paid plan: point the QR at a short link you own, and see how many scans a poster,
-        flyer or packaging insert produced. If you just want a QR code that works and looks good, no
-        tracking needed, our{" "}
+        Yes, on a paid plan: point the QR at a short link you own, change where it goes after
+        printing, and see how many scans a poster, flyer or packaging insert produced. If you only
+        need a code that never changes, our{" "}
         <MarketingLink to="/qr-code-generator" className="text-accent hover:underline">
           QR code generator
         </MarketingLink>{" "}
         is free and needs no account: pick the dot and corner style, set the colors, drop in a logo,
-        and download a PNG or an SVG.
+        and download a PNG or an SVG. Its codes are fixed, so they cannot be edited or count scans.
       </>
     ),
   },
   {
+    q: "What happens if I stop paying?",
+    a: "Nothing is deleted. Links on rdyr.cc keep working on every plan, free included. Links on your own domain keep working for 30 days, then pause until you upgrade again. The pricing page has the full timeline.",
+  },
+  {
     q: "Can I self-host instead?",
-    a: "Yes. rdyrct is open source and deploys to your own Cloudflare account. You get everything Pro has, minus direct email support.",
+    a: "Yes. rdyrct is open source and deploys to your own Cloudflare account. There are no plan limits, and support is GitHub issues rather than email.",
   },
 ];
 
@@ -104,8 +124,6 @@ function Section({
   children: ReactNode;
   className?: string;
   id?: string;
-  /** Fires once when the section scrolls into view. Used for the funnel's
-   *  "pricing viewed" step, which is a scroll, not a click. */
   onEnter?: () => void;
 }) {
   return (
@@ -147,19 +165,9 @@ function NoCell({ tier }: { tier?: Tier }) {
   );
 }
 
-/**
- * Where a paid-plan CTA sends people: logged-in users go straight to checkout
- * (/billing?plan=…). Everyone else signs up first, with /welcome?plan=… as
- * `next` so the intent survives OTP verification: /welcome opens checkout
- * before the app ever draws, and Polar sends them back there either way.
- */
+/** Paid CTA: signed-in users go to /billing?plan=…; others sign up with /welcome?plan=… as `next`, so the intent survives the code. */
 export function usePaidPlanTo() {
-  // Through useAudience rather than useCurrentUser directly: this asks the
-  // same question the header does ("is this a stranger?"), and asking it
-  // twice meant asking the server twice, once through the gate that skips the
-  // round trip for a browser that has never been signed in and once around
-  // it. It also reads better while the query is in flight, where `authed`
-  // falls back to what this browser was last time instead of "no".
+  // Through useAudience, as the header does: asking the server twice cost a round trip, and `authed` falls back to last time while in flight.
   const { authed } = useAudience();
   return (plan: "hobby" | "pro", interval: "month" | "year" = "month") => {
     const query = `plan=${plan}${interval === "year" ? "&interval=year" : ""}`;
@@ -167,12 +175,7 @@ export function usePaidPlanTo() {
   };
 }
 
-/** Monthly / yearly switch for the pricing sections. Yearly shows the saving
- * so it is visible before a plan is picked. */
-/** Same measured-pill approach as billing.tsx's `BillingCycleToggle`:
- * `layoutId` alone does not animate a plain conditional swap (no exit phase
- * for Framer to measure a "from" rect), so one persistent pill tweens to the
- * active button's own rect instead. */
+/** `layoutId` alone does not animate a plain conditional swap (no exit phase to measure), so one persistent pill tweens to the active button's rect. */
 function BillingCycleToggle({
   interval,
   onChange,
@@ -197,16 +200,19 @@ function BillingCycleToggle({
     const btn = buttonRefs.current[interval];
     const container = containerRef.current;
     if (!btn || !container) return;
-    const b = btn.getBoundingClientRect();
-    const c = container.getBoundingClientRect();
-    // clientLeft/Top: an absolute child is placed from the padding box, so the
-    // container's 1px border has to come off or the pill sits 1px low.
-    setPillRect({
-      left: b.left - c.left - container.clientLeft,
-      top: b.top - c.top - container.clientTop,
-      width: b.width,
-      height: b.height,
-    });
+    // Measure again whenever the buttons change size: offsets measured once went stale (min-h-11 below sm, the web font arriving).
+    const measure = () =>
+      setPillRect({
+        left: btn.offsetLeft,
+        top: btn.offsetTop,
+        width: btn.offsetWidth,
+        height: btn.offsetHeight,
+      });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    observer.observe(btn);
+    return () => observer.disconnect();
   }, [interval]);
 
   return (
@@ -245,15 +251,10 @@ function BillingCycleToggle({
   );
 }
 
-/** The price line for a paid plan at the chosen interval: "$4/mo", or
- * "$3.60/mo" with a "billed yearly" sub-line the caller renders. */
 function planPrice(plan: "hobby" | "pro", interval: "month" | "year") {
   return interval === "year" ? `${PLAN_PRICES_YEARLY[plan]}/mo` : `${PLAN_PRICES[plan]}/mo`;
 }
 
-/** A tier's name, with the "Best value" pill on the highlighted one. Never
- * "Most popular": nothing backs that, and per link Pro costs about a third of
- * Hobby, which the limits do. */
 function PlanName({ name, highlight }: { name: string; highlight?: boolean }) {
   return (
     <p className="font-bold">
@@ -267,9 +268,6 @@ function PlanName({ name, highlight }: { name: string; highlight?: boolean }) {
   );
 }
 
-/** One tier in the mobile plan stack. Its own component (not an inline
- * `.map` callback) so the price/sub-line/feature-list render logic has a
- * name and isn't retyped as a 7-prop JSX closure on every tier. */
 function MobilePlanCard({
   name,
   tagline,
@@ -312,7 +310,6 @@ function MobilePlanCard({
   );
 }
 
-/** Stacked plan cards for phones, where the comparison table can't breathe. */
 function MobilePlans({
   paidTo,
   interval,
@@ -409,24 +406,12 @@ function MobilePlans({
         >
           self-host it
         </a>{" "}
-        on your Cloudflare account, free, with everything Pro has.
+        on your Cloudflare account, free, with no plan limits.
       </p>
     </div>
   );
 }
 
-/**
- * Four-tier comparison table (self-hosted / Free / Hobby / Pro). Exported
- * for the standalone /pricing page, which reuses it rather than forking a
- * second table that could drift from this one.
- *
- * No heading of its own: the page that renders this owns the page-level
- * h1 and subtitle immediately above it (see PricingPage),
- * and this used to repeat both, word for word, right under them.
- */
-/** The full plan table. On a phone it is stacked cards, unless the page
- * already shows the plans as cards above it (`/pricing`), where the table
- * scrolls sideways instead of repeating them. */
 export function PricingSection({ phoneCards = true }: { phoneCards?: boolean }) {
   const paidTo = usePaidPlanTo();
   const [interval, setInterval] = useState<"month" | "year">("month");
@@ -445,8 +430,6 @@ export function PricingSection({ phoneCards = true }: { phoneCards?: boolean }) 
   );
 }
 
-/** The full plan table, shown from the `sm` breakpoint up (always, when there
- * are no phone cards to stand in for it on a narrow screen). */
 function PricingTable({
   phoneCards,
   paidTo,
@@ -483,8 +466,6 @@ function PricingTable({
               </span>
             </Th>
             <Th className="border-x border-x-accent/25 bg-accent/10">
-              {/* "Best value", not "Most popular": per link Pro costs about a
-                third of Hobby, which the limits table backs. */}
               <span className="inline-flex items-center gap-2 text-accent">
                 Pro
                 <span className="rounded-full border border-accent/40 px-2 py-0.5 text-xs text-accent">
@@ -613,18 +594,7 @@ function PricingTable({
   );
 }
 
-/**
- * Self-hosting used to be the pricing table's first column, so a buyer read
- * "free, unlimited, your infra" before reaching a price. Every open-source
- * SaaS worth copying keeps it off the buying surface: Dub does not mention it
- * on /pricing at all, Cal.com and Ghost give it a footer link.
- *
- * So it gets a band of its own, after the prices, and it makes one claim
- * rather than a table of them. No card around it: the claim carries itself.
- */
-
-/** The GitHub mark, inline. The icon set has no brand icons, and the CSP
- *  forbids fetching one, so the path lives here. */
+/** The icon set has no brand icons and the CSP forbids fetching one, so the path lives here. */
 function GithubMark({ size = 17 }: { size?: number }) {
   return (
     <svg viewBox="0 0 16 16" width={size} height={size} fill="currentColor" aria-hidden="true">
@@ -633,8 +603,6 @@ function GithubMark({ size = 17 }: { size?: number }) {
   );
 }
 
-/** The self-host steps as they are in the README, not a tidied version:
- *  somebody deciding whether to trust the open-source claim checks this. */
 const SELF_HOST_STEPS = [
   ["git clone", "https://github.com/baronunread/rdyrct"],
   ["cd rdyrct && bun install", ""],
@@ -649,10 +617,8 @@ const SELF_HOST_FACTS = [
 
 function SelfHostSection() {
   return (
-    // Its own section after pricing, never a column inside it: it answers
-    // "will this still be here next year", and the answer is the code.
     <Section id="self-host" className="py-16 md:py-24">
-      <div className="lit grid overflow-hidden rounded-3xl border border-border bg-surface md:grid-cols-[1fr_1.1fr]">
+      <div className="lit grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-3xl border border-border bg-surface md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="flex flex-col gap-6 p-6 sm:p-10">
           <SplitHeading lead="Run it yourself." rest="The same code, on your own account." />
           <ul className="flex flex-col gap-2 text-muted">
@@ -663,8 +629,6 @@ function SelfHostSection() {
               </li>
             ))}
           </ul>
-          {/* No star count: a low number reads as a weekend project to the
-              exact reader this section is for. */}
           <a
             href={GITHUB_URL}
             target="_blank"
@@ -692,9 +656,12 @@ function SelfHostTerminal() {
         <span className="size-2.5 rounded-full bg-border" />
         <span className="size-2.5 rounded-full bg-border" />
       </div>
-      <pre className="overflow-x-auto p-5 font-mono text-sm leading-7 sm:p-6">
+      <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-7 sm:p-6 sm:text-sm">
         {SELF_HOST_STEPS.map(([command, arg]) => (
-          <code key={command} className="block whitespace-pre">
+          <code
+            key={command}
+            className="block pl-[2ch] -indent-[2ch] whitespace-pre-wrap [overflow-wrap:anywhere] sm:whitespace-pre"
+          >
             <span className="text-muted select-none">$ </span>
             {command}
             {arg && <span className="text-accent"> {arg}</span>}
@@ -717,24 +684,8 @@ function SelfHostTerminal() {
   );
 }
 
-/**
- * The hero: one line on what you get, the words people search for under it,
- * then the working shortener, over a globe of clicks hopping between cities.
- * "Free" stays out of the heading: it lives by the button, where it helps
- * the click instead of cheapening the pitch.
- *
- * The layout came out of an earlier test (headline and CTA beside the
- * shortener, against shortener first): 4 signups each from about 70
- * visitors, so it ended and kept the second arm's idea, the demo centre
- * stage, straight under the pitch.
- *
- * Everything a crawler or a link preview reads (the heading, the copy, the
- * links) is plain prerendered HTML. The globe is decoration: it loads after
- * hydration into a box this section reserves, so it never shifts the layout
- * or competes with the heading for the first paint.
- */
-/** One landing view per page load, once consent and the session have both
- *  answered. */
+/** No hero picture: a globe blocked input for over two seconds in a third of phone loads.
+ * Everything a crawler or link preview reads is plain prerendered HTML. */
 function useLandingViewCapture(ready: boolean, authed: boolean) {
   const captured = useRef(false);
   const { ready: consentReady, accepted: analyticsConsent } = useAnalyticsConsent();
@@ -753,11 +704,16 @@ function HeroSection({ ctaTo, ctaLabel, authed, ready, name }: HeroProps) {
   return (
     <section
       data-hero
-      // Until the session resolves, a cached customer's browser hides the
-      // anonymous pitch (styles.css) instead of flashing it.
+      // Until the session resolves, a cached customer's browser hides the anonymous pitch (styles.css) instead of flashing it.
       data-ssr={settled ? undefined : ""}
-      className="relative flex flex-col items-center pt-14 pb-12 text-center md:pt-20 md:pb-16"
+      // isolate: the backdrop's -z-10 stays behind this section's text but in front of the page.
+      className="relative isolate flex flex-col items-center pt-14 pb-12 text-center md:pt-20 md:pb-16"
     >
+      {hydrated && hasWebGpu() && (
+        <Suspense>
+          <HeroBackdrop />
+        </Suspense>
+      )}
       <h1 className="max-w-3xl text-4xl font-bold tracking-tight text-balance sm:text-5xl lg:text-6xl">
         The link shortener that answers to you.
       </h1>
@@ -768,21 +724,11 @@ function HeroSection({ ctaTo, ctaLabel, authed, ready, name }: HeroProps) {
 
       <HeroCta ctaTo={ctaTo} ctaLabel={ctaLabel} hidden={authed} />
 
-      {/* The card overlaps the top of the globe, so the thing you can use sits
-          in front of the picture of what it does. */}
       <HeroCard authed={authed} name={name} />
-
-      <HeroGlobeStage hydrated={hydrated} />
     </section>
   );
 }
 
-/**
- * The anonymous shortener is an argument aimed at a stranger. A signed-in
- * visitor has already been convinced, and offering them a link that expires
- * in 24 hours and can be "kept" by signing up for the account they are in
- * reads as nobody having tried it.
- */
 function HeroCard({ authed, name }: { authed: boolean; name: string }) {
   return (
     <div
@@ -790,23 +736,6 @@ function HeroCard({ authed, name }: { authed: boolean; name: string }) {
       className="relative z-10 mt-10 flex w-full justify-center md:mt-12"
     >
       {authed ? <HeroSignedIn name={name} /> : <HeroShortener />}
-    </div>
-  );
-}
-
-/** The globe's box, reserved in the prerendered HTML so the globe can arrive
- *  after hydration without moving anything. */
-function HeroGlobeStage({ hydrated }: { hydrated: boolean }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="relative -mt-38 h-90 w-full overflow-hidden border-b border-border sm:h-106 md:-mt-42 md:h-130"
-    >
-      {hydrated && (
-        <Suspense>
-          <HeroGlobe />
-        </Suspense>
-      )}
     </div>
   );
 }
@@ -822,8 +751,6 @@ function HeroCta({
 }) {
   if (hidden) return null;
   return (
-    // Above the globe, whose stage reaches up behind this row on short
-    // screens and would otherwise take the click.
     <div
       data-hero-personalization
       className="relative z-10 mt-8 flex flex-col items-center gap-3 sm:flex-row sm:gap-5"
@@ -856,12 +783,9 @@ type HeroProps = {
   ctaLabel: string;
   authed: boolean;
   ready: boolean;
-  /** Empty until the session resolves; the card handles that itself. */
   name: string;
 };
 
-/** The one ask in the long stretch between the hero and pricing, where the
- *  visitor has just been shown the payoff. */
 function AnalyticsAsk() {
   const { authed } = useAudience();
   return (
@@ -875,11 +799,19 @@ function AnalyticsAsk() {
   );
 }
 
-/**
- * What happens when somebody stops paying, said as a sequence because it is
- * one (#29, #159). QR tools that switch printed codes off when a trial ends
- * are the reason this earns a section: nobody else says it on their homepage.
- */
+function QrAsk() {
+  const { authed } = useAudience();
+  return (
+    <HrefLink
+      href={authed ? "/links" : "/signup"}
+      onClick={() => trackCta("qr_pillar")}
+      className={buttonClass({ variant: "outline", className: "rounded-full px-4" })}
+    >
+      Make a QR code you can edit
+    </HrefLink>
+  );
+}
+
 const PLAN_CHANGE_STEPS = [
   ["Day 0", "You downgrade", "Nothing is deleted. We email you what is over the new plan."],
   ["Day 23", "A second email", "A reminder a week before anything changes."],
@@ -895,9 +827,6 @@ const PLAN_CHANGE_STEPS = [
   ],
 ] as const;
 
-/** The page's one dark band: the promise that matters most to somebody
- *  about to print a code. The last step, the one that never changes, is the
- *  lit one. */
 export function PlanChangeSection() {
   return (
     <Section className="ink-band flex flex-col gap-10 rounded-3xl px-6 py-14 sm:px-10 md:py-20">
@@ -926,8 +855,6 @@ export function PlanChangeSection() {
 
 function FaqSection() {
   return (
-    // Left, not centred. Reading is one column, and centring a list of
-    // questions starts every line in a different place.
     <Section
       id="faq"
       className="grid scroll-mt-24 gap-8 py-16 md:grid-cols-[1fr_1.6fr] md:gap-12 md:py-24"
@@ -953,8 +880,6 @@ function FaqSection() {
   );
 }
 
-/** The page's last word: a dark band as wide as the column, so the page
- *  ends on something, not on a gap. */
 function FinalCtaSection({ ctaTo, ctaLabel }: { ctaTo: string; ctaLabel: string }) {
   return (
     <Section className="ink-band relative isolate mt-8 overflow-hidden rounded-3xl border border-border px-6 py-20 md:py-32">
@@ -985,19 +910,6 @@ function FinalCtaSection({ ctaTo, ctaLabel }: { ctaTo: string; ctaLabel: string 
   );
 }
 
-/**
- * Three price points and a link to the full comparison, in place of the full
- * table this section used to carry.
- *
- * The homepage's job is "worth a click"; a full four-column table with a
- * self-host row and a feature-by-feature breakdown is the down-funnel page's
- * job, and having both meant the same table twice, word for word, competing
- * with itself for "rdyrct pricing" in search. Stripe, Linear and Vercel all
- * draw this line the same place: a light teaser on the homepage, the detail
- * on its own page.
- */
-/** One tier in the homepage pricing teaser. Its own component for the same
- * reason as MobilePlanCard above: a named unit beats a 9-prop `.map` closure. */
 function PricingTierCard({
   name,
   price,
@@ -1028,9 +940,6 @@ function PricingTierCard({
       )}
     >
       <div>
-        {/* Same pill as the full table and the mobile plan cards. The
-            homepage is where the steering is worth most, and it was the
-            one of the three missing it. */}
         <PlanName name={name} highlight={highlight} />
         <p className="tnum mt-2 text-4xl font-bold tracking-tight">
           {price}
@@ -1058,11 +967,7 @@ function PricingTeaser() {
       name: "Free",
       price: "$0",
       sub: "",
-      // Says the generous part and the catch in one line. The free teammates
-      // are the strongest free thing here and were missing; the random slugs
-      // are the fact most likely to feel like a bait if somebody only meets
-      // it after signing up, and it was buried in a collapsed FAQ.
-      pitch: `${PLAN_LIMITS.free.links} links, ${PLAN_LIMITS.free.members} teammates, QR codes, and ${PLAN_LIMITS.free.analyticsDays}-day click analytics. Slugs on our domain are always random.`,
+      pitch: `${PLAN_LIMITS.free.links} links, ${PLAN_LIMITS.free.members} members, QR codes, and ${PLAN_LIMITS.free.analyticsDays}-day click analytics. Slugs on our domain are always random.`,
       to: "/signup",
       cta: "Sign up free",
       variant: "outline" as const,
@@ -1100,7 +1005,8 @@ function PricingTeaser() {
       <div className="mb-8 text-center">
         <h2 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">Pricing</h2>
         <p className="mx-auto mt-3 max-w-xl text-sm text-muted">
-          Start free. Upgrade when you outgrow the plan, or self-host and pay us nothing.
+          Start free. Upgrade when you outgrow the plan, or{" "}
+          <span className="whitespace-nowrap">self-host</span> and pay us nothing.
         </p>
       </div>
 
@@ -1125,9 +1031,6 @@ function PricingTeaser() {
 export function LandingPage() {
   const { authed, ready, name, ctaTo, ctaLabel } = useAudience();
 
-  // The words people type when they are looking for this, in the title and
-  // the description a result actually shows: "url shortener" and "qr code
-  // generator" rather than only the brand and the tagline.
   useSeo("/");
 
   useMarketingScroll();
@@ -1139,8 +1042,6 @@ export function LandingPage() {
           <FaqJsonLd faqs={faqs} />
           <WebMcpMarketingTools />
           <style>{`@keyframes cursorBlink { 50% { opacity: 0; } }`}</style>
-          {/* First focusable thing on the page, so a keyboard user can jump
-              past the header nav. Hidden until it takes focus. */}
           <a
             href="#main"
             className="sr-only rounded-md bg-surface px-3 py-2 text-sm focus:not-sr-only focus:absolute focus:top-3 focus:left-6 focus:z-50 focus:outline-2 focus:outline-accent"
@@ -1156,17 +1057,15 @@ export function LandingPage() {
               ready={ready}
               name={name}
             />
-            {/* Below the hero, everything sits in one hairline frame
-                (rdyrct-design, "Light on the marketing pages"). */}
+            <ProductShowcase />
             <div className="mb-16 border-x border-border/70">
               <Manifesto />
               <LinksPillar />
-              <QrPillar />
+              <QrPillar ask={<QrAsk />} />
               <AnalyticsPillar ask={<AnalyticsAsk />} />
               <TeamsAndCode />
               <FrameRow />
             </div>
-            <PlanChangeSection />
             <PricingTeaser />
             <SelfHostSection />
             <FaqSection />

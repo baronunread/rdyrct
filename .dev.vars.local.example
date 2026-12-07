@@ -13,6 +13,10 @@ RESEND_API_KEY=re_local_emulated
 MAIL_FROM=rdyrct <no-reply@localhost>
 # The founder's welcome email. Leave unset to send none.
 WELCOME_FROM=Andrea at rdyrct <andrea@localhost>
+# Newsletters (Platform > Newsletter). Leave unset and a send is refused.
+NEWSLETTER_FROM=Andrea at rdyrct <news@localhost>
+# Optional: a postal address for every newsletter's footer. Unset, the footer has none.
+POSTAL_ADDRESS=rdyrct, 1 Example Street, 00100 Rome, Italy
 
 # Polar (sandbox): https://sandbox.polar.sh
 # Any value here switches billing on, placeholder included: plan limits and
@@ -27,6 +31,9 @@ POLAR_HOBBY_PRODUCT_ID=replace_me
 POLAR_PRO_YEARLY_PRODUCT_ID=replace_me
 POLAR_HOBBY_YEARLY_PRODUCT_ID=replace_me
 POLAR_SERVER=sandbox
+# The Polar discount code the leaving popup shows (rdyrct.com builds only).
+# Make it in the sandbox dashboard first. Unset, the popup never shows.
+# EXIT_OFFER_CODE=STAY20
 
 # Custom domains: leave CF_API_TOKEN blank and CF_DEV_ENV=simulated to fake the
 # Cloudflare API locally (fails closed with both blank). "simulated" walks a new

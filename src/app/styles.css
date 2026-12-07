@@ -630,6 +630,12 @@ html {
   animation: none;
   mix-blend-mode: normal;
 }
+/* Only the new pill is drawn: the old one is a still picture, and through the
+   see-through new pill it trailed the ride up (marketing-scroll.ts) as a pale
+   rectangle. */
+::view-transition-old(marketing-header) {
+  opacity: 0;
+}
 
 [data-marketing-pill] {
   view-transition-name: marketing-header;
@@ -1501,4 +1507,119 @@ html:not([data-sidebar="collapsed"]) [data-shell-width="folded"] {
 }
 [data-shell-slot="user-name"]::after {
   content: var(--shell-user-name, "");
+}
+
+/* ---------------------------------------------------------------- */
+/* The landing page's product showcase (components/product-showcase) */
+/* ---------------------------------------------------------------- */
+
+/* The hero's WebGPU backdrop is as wide as the window (100vw, scrollbar
+   included), so the landing page clips sideways instead of scrolling.
+   clip, unlike hidden, makes no scroll container, so the sticky header
+   still sticks. */
+body:has([data-hero]) {
+  overflow-x: clip;
+}
+
+/* The launch banner folds shut when closed (components/launch-banner.tsx).
+   A grid row going from 1fr to 0fr animates the height without measuring
+   it. Set before the first paint on a later visit, the mark plays no
+   transition, so a closed banner is simply not there. */
+[data-launch-banner] {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 320ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 200ms ease-out,
+    visibility 0s linear 0s;
+}
+[data-banner-closed] [data-launch-banner] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 320ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 200ms ease-out,
+    visibility 0s linear 320ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-launch-banner],
+  [data-banner-closed] [data-launch-banner] {
+    transition: none;
+  }
+}
+
+/* One screenshot per theme; the other stays display:none, and since it is
+   loading="lazy" the browser never fetches it. */
+.showcase-dark {
+  display: none;
+}
+[data-theme="dark"] .showcase-dark {
+  display: block;
+}
+[data-theme="dark"] .showcase-light {
+  display: none;
+}
+
+/* The line under the current tab that fills while the views advance. */
+.showcase-progress {
+  transform: scaleX(0);
+  animation-name: showcase-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes showcase-fill {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* The footer's directory badges (BadgeCarousel in ui/footer.tsx): two copies
+   of the row side by side, moved left by one copy's width and started again,
+   so the seam never shows. Slow enough to read a badge as it passes; held
+   still under the pointer, so a badge can be clicked. Keyboard focus stops
+   it outright: the track goes back to the start, and the browser can then
+   scroll the focused badge into view, which it cannot do while a transform
+   holds the track left of the start. The edges fade so a badge leaves
+   rather than gets cut off. */
+.badge-carousel {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 1.5rem,
+    #000 calc(100% - 1.5rem),
+    transparent
+  );
+}
+
+@keyframes badge-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .badge-track {
+    animation: badge-scroll 28s linear infinite;
+  }
+
+  .badge-carousel:hover .badge-track {
+    animation-play-state: paused;
+  }
+
+  .badge-carousel:has(:focus-visible) .badge-track {
+    animation: none;
+  }
+}
+
+/* Less motion: one copy, and the strip scrolls by hand. */
+@media (prefers-reduced-motion: reduce) {
+  .badge-carousel {
+    overflow-x: auto;
+    mask-image: none;
+  }
+
+  .badge-copy {
+    display: none;
+  }
 }

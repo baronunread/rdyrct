@@ -38,6 +38,7 @@ loaded, `<app URL>/__dev/scenarios` lists them. The names:
 | Name          | Signs in as                         |
 | ------------- | ----------------------------------- |
 | `pro-owner`   | a Pro owner                         |
+| `showcase`    | a tidy Pro owner, for screenshots   |
 | `hobby-owner` | a Hobby owner                       |
 | `free-owner`  | a Free owner                        |
 | `fresh`       | a brand-new account, no links       |
@@ -126,7 +127,7 @@ without wrangler CLI calls).
 ```sh
 bun run check                          # app + shared, worker, worker tests (three bun check runs)
 bun run test                           # unit tests (bun test, tests/)
-bun run test:worker                    # worker tests (vitest-pool-workers, tests/worker/)
+bun run test:worker                    # worker tests (@cloudflare/vitest-plugin, tests/worker/)
 bun run e2e:smoke                      # browser tests (playwright, tests/e2e/); bring their own env, whatever your .dev.vars and .env say
 bun run e2e:production                 # browser tests against the built worker, where the real CSP applies (builds dist/)
 bun run e2e:self-host                  # browser tests against a self-hosted build (builds dist/, so not alongside e2e:production)
@@ -181,9 +182,11 @@ run goes through [leanest](https://github.com/baronunread/leanest), which
 runs only the specs the diff could affect, and every spec when it is unsure.
 A push to main always runs the full suite. The shards split the spec
 files by duration (`tests/e2e/shards.ts`, `E2E_SHARD=2/6`), not by test
-count; when one shard runs well past the others, refresh
-`tests/e2e/shard-times.json` from a run's `e2e-timings-*` artifacts with
-`bun scripts/e2e-shard-times.ts`.
+count. Every Monday `.github/workflows/shard-times.yml` rebuilds
+`tests/e2e/shard-times.json` from main's last five runs (their
+`e2e-timings-*` artifacts, through `bun scripts/e2e-shard-times.ts`) and
+opens a PR when it changed. Run that workflow by hand when one shard runs
+well past the others.
 
 Lint and format take no path list: `.` plus the ignores in `.gitignore` and
 `.oxfmtrc.json`. One scope, so the hook and CI cannot check different files.
@@ -221,9 +224,17 @@ including the admin screens. It exists because this repo is edited by agents
 constantly and each one otherwise re-derives the same conventions out of
 `src/app/ui/` by guessing. Same reason this file exists.
 
+**The blog is another repo**: `rdyrct-blog`
+(`github.com/baronunread/rdyrct-blog`, checked out beside this one), a
+static Astro site with its own Worker on the `rdyrct.com/blog*` route. One
+Markdown file per post in `src/content/blog/`; its README has the rules
+(never rename or delete a post with backlinks). Preview a post with that
+repo's own `bun run dev`. A blog post goes there, never as a page in this
+repo.
+
 **rdyrct-email** (`.claude/skills/rdyrct-email`, symlinked from
 `.agents/skills`) is how mail gets built and previewed on `renderEmail()`,
-and why a Broadcast only ever goes to people who opted in.
+and why a newsletter only ever goes to people who opted in to its list.
 
 **ship-issue** (`.claude/skills/ship-issue`, symlinked from `.agents/skills`)
 is how work gets landed: evaluate the issue before branching, mutation-test
@@ -277,7 +288,8 @@ Shell writes to repo files are sandboxed; edit through the editor tools, not
   renameable in Settings, so nobody meets a dead app behind a form asking
   for a company name. A new org's owner goes through a **setup flow**
   on a screen of its own (`/welcome`, `components/setup-flow.tsx`): its
-  name, its first link, a domain of its own, its team, each with a way
+  name, its first link, a domain of its own, its team, whether to hear from
+  us by email (only for an account not yet asked), each with a way
   past it, beside an organization card that fills in as they answer. The
   sign-in card (email code, Google, or Polar's return) becomes that card,
   and at the end it becomes the org switcher as the app builds around it
@@ -330,6 +342,66 @@ Shell writes to repo files are sandboxed; edit through the editor tools, not
   one left ownerless would have no plan, no billing and nobody who could
   delete it. Settings names each org in the confirmation first. Orgs the
   account only belongs to are untouched.
+- **Marketing email is two lists, each needing its own consent, and consent
+  lives in D1.** Product news (new features and tips) and Offers (deals on
+  paid plans). Each list has its own time and source
+  (`news_opt_in_at`/`news_opt_in_source`,
+  `offers_opt_in_at`/`offers_opt_in_source`), and one `marketing_asked_at`
+  covers both (migration 0053). They are the source of truth, never a
+  provider's list, and everyone starts opted in to neither: no pre-ticked
+  box, and a verified address is not consent. Only `src/worker/marketing.ts`
+  reads or writes them. The sign-up form asks nothing. Three ways to answer:
+  the last step of the `/welcome` setup flow, two switches, both off
+  (`EmailStep` in `setup-flow.tsx`; Skip is a no to both), a one-time
+  dialog with the same two switches for accounts not yet asked
+  (`MarketingPrompt` in the shell, never in `/welcome`; Save with both off,
+  "No thanks" and closing it are all a no to both), and a Settings switch
+  per list. Any answer sets `marketing_asked_at`. An onboarding or dialog
+  answer applies only
+  to an account that has not answered, so a stale one cannot overwrite a
+  decision; Settings always applies, to the list it names.
+  `PUT /api/user/marketing` (`{ source, news?, offers? }`) is the one write,
+  audited.
+  Dev test accounts (`/__dev/test-account`) and seeded accounts are already
+  asked, so the dialog does not open over other specs; the `unasked` scenario
+  and `asked: false` give one that has not.
+  Sending is the app's own job: each issue goes to one list, one email per
+  user opted in to that list, verified and unbanned, in
+  `src/worker/newsletter.ts`: the only file that knows the provider
+  (Resend's batch endpoint, plain `fetch`, `RESEND_BASE_URL`; no list is kept
+  there). It sends from `NEWSLETTER_FROM`, a subdomain sender, and refuses
+  when that is unset. `POSTAL_ADDRESS`, if set, goes in every footer. Every
+  email has its own unsubscribe link in the footer
+  and the RFC 8058 one-click headers, and its footer names the list. The
+  link is `/unsubscribe?t=`, a Worker page (`unsubscribe.ts`, in self-hosted
+  builds too, reserved from slugs) over an HMAC of the list and the user id
+  keyed from `BETTER_AUTH_SECRET` under its own label, so rotating that
+  secret also breaks links already mailed. GET shows a button and changes
+  nothing; POST (the button, or a mail client's one-click) takes the reader
+  off that list only, and a second, smaller button (`scope=all`) off both.
+  Platform admins send from Platform > Newsletter (`/api/admin/newsletter`:
+  the audience as one line with its list and filters behind Edit, a test to
+  themselves, Send now or Schedule, the sends with Cancel on the scheduled
+  ones, and the answers per list). Send now and Schedule store the issue
+  (subject and editor JSON) on a `newsletter_sends` row and start a
+  `NewsletterSendWorkflow` (binding `NEWSLETTER_SEND`) whose instance id
+  is the send id (`src/worker/newsletter-send.ts`). It sleeps until
+  `scheduled_for`, then sends each batch of 100 people, read fresh from D1
+  with the row's list and filters, as its own step, saving `sent` and
+  `cursor` after each; so whoever unsubscribes mid-send is left out, and
+  there is no batch limit. Each batch's idempotency key is the send id and
+  its first recipient, so a retried step never sends anybody the issue
+  twice. `status` is scheduled, sending, sent, cancelled or failed; Cancel
+  marks the row and terminates the instance. The audit log has the schedule,
+  the cancel and the completion. Worker tests drive the steps one by one
+  (`marketing.worker.ts`) and the real workflow through the test pool's
+  introspection (`newsletter-workflow.worker.ts`).
+- **App pages are noindex, not Disallowed.** `Disallow` stops crawling, not
+  indexing, and hides a noindex from the crawler. The Worker sends
+  `X-Robots-Tag: noindex` on every app and one-off page (`src/worker/noindex.ts`,
+  applied in `serveSpa`), and `public/robots.txt` disallows only `/api/`. A new
+  app route goes in that list. A self-hosted build still serves a disallow-all
+  `robots.txt`.
 - **Bot protection**: Cloudflare Turnstile (`src/worker/turnstile.ts`,
   client in `src/app/lib/turnstile.ts`) guards signup and password reset
   (an `x-turnstile-token` header, verified against `siteverify` in
@@ -345,7 +417,15 @@ Shell writes to repo files are sandboxed; edit through the editor tools, not
   (WAF rules, Workers limiters, Turnstile) and the dashboard rules to apply
   by hand.
 - **KV keys**: `slug:{slug}` (shared host), `slug:{host}:{slug}` (custom domain),
-  `domain:{host}`. D1 is authoritative; KV is the redirect hot path. Clicks are
+  `domain:{host}`. **A shared-domain slug is issued once, ever**: every one
+  comes from `allocateSharedSlug` (`src/worker/shared-slugs.ts`), which
+  records it in `issued_slugs` and never hands it out again, even after its
+  link is deleted, so nobody can inherit a dead link that old posts and
+  printed QR codes still point at. Never write a shared-domain slug any other
+  way. The exception is a link made without an account: it is temporary,
+  slug included. When it expires unclaimed (24 hours), the daily sweep frees
+  its slug for a later random draw, and the landing page says so. Nobody can
+  choose a shared-domain slug, so a freed one can never be aimed at. D1 is authoritative; KV is the redirect hot path. Clicks are
   recorded via `waitUntil` after the redirect is sent, and store only
   country/referrer/device/timestamp, **never an IP address**.
 - **User-supplied images live in R2** (binding `MEDIA`, bucket `rdyrct-media` in
@@ -366,6 +446,12 @@ Shell writes to repo files are sandboxed; edit through the editor tools, not
 
 ## Conventions
 
+- **Comments only say what the code cannot.** Make the code clear instead:
+  a good name beats a comment. Keep a comment only for a non-obvious why (an
+  outside constraint, a workaround, a security or privacy invariant, a
+  choice someone would otherwise "fix"), at most 3 lines.
+  `rdyrct/max-comment-lines` (`.oxlint/rdyrct`) fails anything longer, except
+  `SAFETY:` comments and tool directives.
 - **A form error marks its field**: danger outline, a short reason in the
   field's label row, `aria-invalid` and focus on the first bad field, and no
   text below the field (nothing shifts). **Toasts** (`useToast`) are for
@@ -381,7 +467,7 @@ Shell writes to repo files are sandboxed; edit through the editor tools, not
 - Data layer: `api()` + `ApiError` (`.status`, `.code`) in `src/app/lib/api.ts`;
   TanStack Query hooks in `src/app/lib/hooks.ts`.
 - **Strict CSP** on published pages, everything self-contained: no remote fonts,
-  images, scripts, or fetches. Icons via `lucide-react`; art via inline CSS/SVG. The only remote images are Fazier's and PeerPush's badges in the landing footer, allowed in img-src for rdyrct.com's build only (each directory wants its own image). script-src and frame-src admit Cloudflare Turnstile's script and challenge iframe only on `APP_HOST` and only when both Turnstile keys are set.
+  images, scripts, or fetches. Icons via `lucide-react`; art via inline CSS/SVG. The only remote images are Fazier's, PeerPush's and Launchstag's badges in the landing footer's badge carousel, allowed in img-src for rdyrct.com's build only (each directory wants its own image). Every badge stays in the prerendered HTML, since each directory's checker reads that; the carousel only moves it with CSS. script-src and frame-src admit Cloudflare Turnstile's script and challenge iframe only on `APP_HOST` and only when both Turnstile keys are set.
 - Email: `sendEmail()` (`src/worker/email.ts`) uses the Resend HTTP API via plain
   `fetch`, with `RESEND_BASE_URL` pointing at the emulator in dev. Keep it: the
   Resend SDK can't repoint its base URL, which would break the emulator flow.
@@ -420,8 +506,23 @@ and vars live in `wrangler.jsonc`; local dev reads everything from `.dev.vars`
 `APP_URL`, `APP_HOST`, `POLAR_ACCESS_TOKEN`/`POLAR_WEBHOOK_SECRET`/
 `POLAR_PRO_PRODUCT_ID`/`POLAR_HOBBY_PRODUCT_ID`, `CF_API_TOKEN`/`CF_ZONE_ID`,
 `TURNSTILE_SITE_KEY`/`TURNSTILE_SECRET_KEY` (optional; unset switches the
-check off), `SENTRY_DSN`, `WEB_RISK_API_KEY` (optional; unset skips Google
+check off), `NEWSLETTER_FROM` (a var on its own sending subdomain; unset refuses
+newsletter sends), `NEWSLETTER_REPLY_TO` (a var, optional: a real inbox for
+replies, since the sending subdomain has none), `POSTAL_ADDRESS` (a var, optional: a postal address
+for every newsletter footer; unset, the footer has none), `SENTRY_DSN`, `WEB_RISK_API_KEY` (optional; unset skips Google
 Web Risk).
+
+**Adding a var to `wrangler.jsonc`** touches more than the worker:
+
+1. Declare it in `src/worker/env.ts`.
+2. If its value is rdyrct.com's own (an address, an account, a sender), add
+   it to `RDYRCT_ONLY_VARS` in `scripts/setup.ts`, so a fork's copy drops it.
+   Then run `bun test tests/setup.test.ts`.
+3. Decide what a fork without it does, and check that with
+   `bun run e2e:self-host`. A feature that needs it should be hidden there,
+   not half-shown.
+4. A worker test that reads the value compares against `env`, never the
+   literal.
 
 ## Layout
 

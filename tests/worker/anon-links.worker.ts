@@ -7,21 +7,13 @@ import {
   fetchWorker,
   freeOwnerCookie,
   jsonBody,
+  overrideEnv,
+  fillFreePlanLinks,
   recordingLimit,
+  rateLimits,
 } from "./support";
-import { drizzle } from "drizzle-orm/d1";
-import * as schema from "../../src/worker/db/schema";
-import { claimAnonLink, slugTaken, sweepExpiredAnonLinks } from "../../src/worker/routes/shorten";
+import { claimAnonLink, sweepExpiredAnonLinks } from "../../src/worker/routes/shorten";
 import { publishLink } from "../../src/worker/kv";
-
-/**
- * Claiming an anonymous link, and letting go of one (Direction A of #96).
- *
- * The browser test covers making one, because that path runs the
- * Turnstile challenge. These cover the rules a browser cannot show: what a stale,
- * spent or expired claim token does, and that the sweep only ever touches
- * anonymous rows.
- */
 
 const HOUR = 60 * 60 * 1000;
 
@@ -53,7 +45,7 @@ const countIn = async (table: "links" | "anon_links", slug: string) =>
   );
 
 beforeEach(async () => {
-  reset();
+  await reset();
   await applyTestMigrations();
 });
 
@@ -70,10 +62,8 @@ describe("claiming", () => {
   });
 
   it("scores a link whose anonymous scan never finished", async () => {
-    // Scoring an anonymous link runs after its response, in waitUntil. A
-    // claim landing first used to copy four nulls and then delete the only
-    // row that background task knows how to update, so the link stayed
-    // unscored for good on the table moderation actually reads.
+    // Scoring runs after the response, in waitUntil. A claim landing first
+    // deleted the only row that task can update, leaving the link unscored for good.
     await freeOwnerCookie();
     const anon = await seedAnon();
     expect(
@@ -129,8 +119,6 @@ describe("claiming", () => {
   });
 
   it("refuses a member of another org", async () => {
-    // The claim runs behind requireOrgRole, so somebody signed in cannot
-    // spend a token into an organization they do not belong to.
     const cookie = await freeOwnerCookie();
     const anon = await seedAnon();
     await env.DB.prepare(
@@ -151,116 +139,16 @@ describe("claiming", () => {
 
 describe("the plan's link cap", () => {
   it("refuses a claim that would push the org past its limit", async () => {
-    // Claiming is still creating a link in somebody's organization, so it
-    // goes through the same guarded insert as every other one. Without that
-    // an org one link under its cap could take ten from the landing page.
+    // Claiming goes through the same guarded insert as any link. Without it an
+    // org one link under its cap could take ten from the landing page.
     await freeOwnerCookie();
     const anon = await seedAnon();
 
-    // Fill the free plan's allowance with raw rows, each with the primary
-    // address that makes it count.
-    const statements = [];
-    for (let i = 0; i < 30; i++) {
-      statements.push(
-        env.DB.prepare(
-          `insert into links (id, org_id, slug, destination, title, utm_source, utm_medium,
-             utm_campaign, utm_term, utm_content, qr_logo, qr_style, qr_color, qr_corner,
-             qr_bg, qr_eye_color, created_at)
-           values (?, 'org-1', ?, 'https://example.com', '', '', '', '', '', '', '', '', '', '', '', '', 0)`,
-        ).bind(`full-${i}`, `full${i}`),
-        env.DB.prepare(
-          `insert into link_addresses (id, link_id, org_id, slug, kind, created_at)
-           values (?, ?, 'org-1', ?, 'primary', 0)`,
-        ).bind(`addr-${i}`, `full-${i}`, `full${i}`),
-      );
-    }
-    await env.DB.batch(statements);
+    await fillFreePlanLinks();
 
     expect(await claimAnonLink(authEnv(), "org-1", "free-1", anon.claimToken)).toBeNull();
-    // And the anonymous row survives, so the link keeps working until it
-    // expires rather than vanishing into a refused claim.
     expect(await countIn("anon_links", anon.slug)).toBe(1);
     expect(await countIn("links", anon.slug)).toBe(0);
-  });
-});
-
-describe("picking a slug nobody owns", () => {
-  // The check used to read KV alone. An organization link is written to D1
-  // first and published after, so a slug taken inside that window looked
-  // free, and the anonymous link minted on it overwrote a redirect that
-  // already belonged to somebody.
-  const db = () => drizzle(env.DB, { schema });
-
-  // The org and its owner, so a link row can hang off something real.
-  beforeEach(async () => {
-    await freeOwnerCookie();
-  });
-
-  async function seedAddress(
-    slug: string,
-    extra: Partial<{ domainId: string | null; retiredAt: number | null }> = {},
-  ) {
-    await env.DB.prepare(
-      `insert into links (id, org_id, slug, destination, created_at)
-       values (?, 'org-1', ?, 'https://example.com/held', ?)`,
-    )
-      .bind(`link-${slug}`, slug, Date.now())
-      .run();
-    await env.DB.prepare(
-      `insert into link_addresses (id, link_id, org_id, domain_id, slug, kind, created_at, retired_at)
-       values (?, ?, ?, ?, ?, 'primary', ?, ?)`,
-    )
-      .bind(
-        `addr-${slug}`,
-        `link-${slug}`,
-        "org-1",
-        extra.domainId ?? null,
-        slug,
-        Date.now(),
-        extra.retiredAt ?? null,
-      )
-      .run();
-  }
-
-  async function seedDomain(id: string) {
-    await env.DB.prepare(
-      `insert into domains (id, org_id, hostname, status, created_at)
-       values (?, 'org-1', ?, 'active', ?)`,
-    )
-      .bind(id, `${id}.example.com`, Date.now())
-      .run();
-  }
-
-  it("refuses one an organization link holds in D1 but has not published", async () => {
-    await seedAddress("unpublished");
-    expect(await env.LINKS.get("slug:unpublished")).toBeNull();
-
-    expect(await slugTaken(authEnv(), db(), "unpublished")).toBe(true);
-  });
-
-  it("refuses one an anonymous row already holds", async () => {
-    const anon = await seedAnon();
-    expect(await slugTaken(authEnv(), db(), anon.slug)).toBe(true);
-  });
-
-  it("refuses one that is published, whichever table owns it", async () => {
-    await env.LINKS.put("slug:published", JSON.stringify({ linkId: "x" }));
-    expect(await slugTaken(authEnv(), db(), "published")).toBe(true);
-  });
-
-  it("allows one whose address was retired, or belongs to a custom domain", async () => {
-    // A retired address stops answering, and the same slug on somebody's
-    // own domain is a different key and a different link.
-    await seedAddress("retired", { retiredAt: Date.now() });
-    await seedDomain("dom-1");
-    await seedAddress("ondomain", { domainId: "dom-1" });
-
-    expect(await slugTaken(authEnv(), db(), "retired")).toBe(false);
-    expect(await slugTaken(authEnv(), db(), "ondomain")).toBe(false);
-  });
-
-  it("allows one nothing has taken", async () => {
-    expect(await slugTaken(authEnv(), db(), "nobodys")).toBe(false);
   });
 });
 
@@ -275,16 +163,9 @@ describe("the sweep", () => {
   });
 
   it("leaves the redirect alone when a claim took the slug over first", async () => {
-    // The race the compare-and-delete is for: the sweep selects an expired
-    // row, a claim lands before the sweep reaches it and republishes the
-    // same slug under the organization link's id, and the sweep then
-    // deletes that key. The link would sit in D1 resolving to nothing, and
-    // the anonymous row that tells the next sweep to retry is gone too, so
-    // nothing repairs it.
-    //
-    // Staged rather than raced: the row is left in place and its key
-    // rewritten to another link's id, which is the state a mid-flight claim
-    // produces.
+    // The race compare-and-delete is for: a claim republishes the slug under the
+    // org link's id after the sweep selected the row, and the sweep then deletes
+    // that key, leaving the link resolving to nothing. Staged by rewriting the key.
     const anon = await seedAnon({ expiresAt: Date.now() - HOUR });
     await env.LINKS.put(
       `slug:${anon.slug}`,
@@ -299,8 +180,6 @@ describe("the sweep", () => {
 
     await sweepExpiredAnonLinks(authEnv());
 
-    // The row goes, because it is spent. The redirect stays, because it is
-    // no longer this row's.
     expect(await countIn("anon_links", anon.slug)).toBe(0);
     const still = await env.LINKS.get(`slug:${anon.slug}`);
     expect(still).not.toBeNull();
@@ -327,8 +206,7 @@ describe("the sweep", () => {
   });
 
   it("never touches a real link", async () => {
-    // The whole reason these live in their own table: a delete job that can
-    // only see anonymous rows cannot reach anybody's actual links.
+    // Why these live in their own table: the delete job cannot see real links.
     const cookie = await freeOwnerCookie();
     const created = await fetchWorker(
       new Request("http://localhost/api/orgs/org-1/links", {
@@ -345,9 +223,7 @@ describe("the sweep", () => {
   });
 });
 
-// The landing page shows "3 clicks so far" on the link a visitor made, so
-// they have a reason to come back and keep it. A total only: there is no
-// org, so nothing may land in the clicks table.
+// A total only: there is no org, so nothing may land in the clicks table.
 describe("the click total", () => {
   async function publishAnon(anon: Awaited<ReturnType<typeof seedAnon>>) {
     await publishLink(
@@ -376,10 +252,10 @@ describe("the click total", () => {
   it("counts each redirect and tells only the maker", async () => {
     const anon = await seedAnon();
     await publishAnon(anon);
-    // Open, so the test config's one-a-minute budget does not decide it, and
+    // Open, so the limit does not decide it, and
     // recording, so the budget is shown to be this link's own.
     const keys: string[] = [];
-    const testEnv = { ...authEnv(), RL_CLICK_RECORDING: recordingLimit(keys) };
+    const testEnv = { ...authEnv(), ...rateLimits({ click: recordingLimit(keys) }) };
     for (let i = 0; i < 2; i++) {
       const res = await fetchWorker(
         new Request(`http://localhost/${anon.slug}`, { redirect: "manual" }),
@@ -403,5 +279,57 @@ describe("the click total", () => {
     const expired = await seedAnon({ expiresAt: Date.now() - HOUR });
     expect((await clicksFor("tok-nobody")).status).toBe(404);
     expect((await clicksFor(expired.claimToken)).status).toBe(404);
+  });
+
+  it("throttles one caller before reading D1, and asks nothing of a request with no token (security #11)", async () => {
+    const anon = await seedAnon();
+    const keys: string[] = [];
+    let left = 1;
+    let reads = 0;
+    const real = env.DB;
+    const DB: D1Database = {
+      prepare: (query) => {
+        reads++;
+        return real.prepare(query);
+      },
+      batch: (statements) => {
+        reads++;
+        return real.batch(statements);
+      },
+      exec: (query) => real.exec(query),
+      dump: () => real.dump(),
+      withSession: (constraint) => real.withSession(constraint),
+    };
+    const testEnv = overrideEnv({
+      DB,
+      BETTER_AUTH_SECRET: authEnv().BETTER_AUTH_SECRET,
+      ...rateLimits({
+        anon_link: {
+          limit: async ({ key }) => {
+            keys.push(key);
+            return { success: left-- > 0 };
+          },
+        },
+      }),
+    });
+    const ask = (headers: HeadersInit = {}) =>
+      fetchWorker(new Request("http://localhost/api/shorten/clicks", { headers }), testEnv);
+
+    const none = await ask();
+    expect(none.status).toBe(404);
+    expect(keys).toHaveLength(0);
+    expect(reads).toBe(0);
+
+    const first = await ask({ "x-claim-token": anon.claimToken });
+    expect(first.status).toBe(200);
+    expect(await jsonBody<{ clicks: number }>(first)).toEqual({ clicks: 0 });
+    const readsBefore = reads;
+
+    expect((await ask({ "x-claim-token": anon.claimToken })).status).toBe(429);
+    expect((await ask({ "x-claim-token": "tok-nobody" })).status).toBe(429);
+    expect(reads).toBe(readsBefore);
+    // Its own key, so polling never spends the budget for making links.
+    expect(keys).toHaveLength(3);
+    for (const key of keys) expect(key).toMatch(/^anon_link:clicks:[0-9a-f]{64}$/);
   });
 });

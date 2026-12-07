@@ -1,15 +1,7 @@
 /**
- * Refreshes tests/e2e/shard-times.json, the per-file durations the CI shards
- * are balanced on (tests/e2e/shards.ts), from Playwright JSON reports.
- *
- *   bun run e2e:shard-times report.json [more.json ...]
- *
- * Pass every shard's report from one CI run (the e2e job uploads them as
- * the `e2e-timings-*` artifacts); a full-suite run on main refreshes every
- * file, a PR run only the specs leanest picked. A local run works too, with
- * `--reporter=json` (local runs default to `list`). Only the
- * chromium project counts, and only the first attempt of each test, so a
- * retry does not make a file look slower than it is.
+ * Refreshes tests/e2e/shard-times.json from Playwright JSON reports: `bun run e2e:shard-times report.json ...`.
+ * Only chromium counts, and only each test's first attempt, so a retry does not make a file look slower.
+ * A local run needs `--reporter=json`.
  */
 import { existsSync } from "node:fs";
 
@@ -34,22 +26,25 @@ const specsOf = (suite: Suite): Spec[] => [
   ...(suite.suites ?? []).flatMap(specsOf),
 ];
 
-// Merged into the table already there, so a report that covers some files
-// (a PR run, one spec) refreshes those and keeps the rest. Files that no
-// longer exist drop out.
+// Merged into the table already there: a partial report keeps the rest, and files that no longer exist drop out.
 const previous: Record<string, number> = await Bun.file(out).json();
-const seconds: Record<string, number> = {};
+const samples: Record<string, number[]> = {};
 for (const path of reports) {
   const report: Report = await Bun.file(path).json();
   // production/ and self-host/ have configs of their own.
   const specs = report.suites.flatMap(specsOf).filter((spec) => !OWN_CONFIG.test(spec.file));
+  const inReport: Record<string, number> = {};
   for (const spec of specs) {
     const firsts = spec.tests
       .filter((test) => test.projectName === "chromium")
       .map((test) => test.results[0]?.duration ?? 0);
-    seconds[spec.file] = (seconds[spec.file] ?? 0) + firsts.reduce((a, b) => a + b, 0) / 1000;
+    inReport[spec.file] = (inReport[spec.file] ?? 0) + firsts.reduce((a, b) => a + b, 0) / 1000;
   }
+  for (const [file, s] of Object.entries(inReport)) (samples[file] ??= []).push(s);
 }
+const seconds = Object.fromEntries(
+  Object.entries(samples).map(([file, s]) => [file, s.reduce((a, b) => a + b, 0) / s.length]),
+);
 
 const sorted = Object.fromEntries(
   Object.entries({ ...previous, ...seconds })
