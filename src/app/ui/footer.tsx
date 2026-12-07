@@ -6,23 +6,14 @@ import { CookieSettingsButton } from "./consent-banner";
 import { Moon, Sun } from "./icons";
 import { Logo } from "./logo";
 import { SUPPORT_EMAIL } from "@/shared/support";
+import { BUSINESS } from "@/shared/business";
 
 export const GITHUB_URL = "https://github.com/baronunread/rdyrct";
 export { SUPPORT_EMAIL };
 
 const linkClass = "hover:text-accent";
 
-function Column({
-  title,
-  children,
-  wide,
-}: {
-  title: string;
-  children: ReactNode;
-  /** On a phone, spans both columns and wraps its links like a line of text,
-   * so an odd count leaves a ragged line end, not an empty cell in a grid. */
-  wide?: boolean;
-}) {
+function Column({ title, children, wide }: { title: string; children: ReactNode; wide?: boolean }) {
   return (
     <div className={wide ? "col-span-2 sm:col-span-1" : undefined}>
       <p className="text-sm font-semibold text-text">{title}</p>
@@ -38,11 +29,8 @@ function Column({
   );
 }
 
-/** Light and dark side by side, the chosen one raised. Either button flips
- * the theme, so a click on the one already raised still does something.
- * Which one is raised comes from the root's data-theme through CSS
- * (`.theme-switch` in styles.css), not from state, so the prerendered page
- * and the hydrated one agree whatever the visitor stored. */
+// Which one is raised comes from the root's data-theme through CSS (`.theme-switch` in
+// styles.css), not from state, so the prerendered page and the hydrated one agree.
 function ThemeSwitch() {
   const [, toggleTheme] = useTheme();
   return (
@@ -61,11 +49,7 @@ function ThemeSwitch() {
   );
 }
 
-/**
- * The name, set as large as the page is wide and fading into it, cut off by
- * the bottom edge. The last thing on every public page, and decoration: the
- * logo at the top of the footer is the one a screen reader meets.
- */
+// Decoration: the logo at the top of the footer is the one a screen reader meets.
 function Wordmark() {
   return (
     <svg
@@ -95,26 +79,23 @@ function Wordmark() {
   );
 }
 
-/** Directories that list rdyrct.com for free in exchange for a link back
- * from the homepage. Followed links on purpose (that is the deal), so no
- * rel=nofollow; only on the landing page, not on every page. */
+// Followed links on purpose (that is the deal), so no rel=nofollow; only on the landing page.
 const FEATURED_ON = [{ name: "Twelve Tools", href: "https://twelve.tools" }];
 
-/**
- * Fazier's launch badge, one of the two badge images on the site: their verifier
- * reads the homepage HTML for this exact link and image, so it is theirs and
- * not a copy (img-src allows fazier.com for rdyrct.com's build alone,
- * security-headers.ts). Both themes are in the HTML and the page's theme
- * shows one; the light one is the default. The double slash is Fazier's.
- */
+// Their verifier reads the homepage HTML for this exact link and image, so it is theirs, not a
+// copy (img-src allows fazier.com for rdyrct.com's build alone, security-headers.ts).
+// The double slash is Fazier's.
 const FAZIER_BADGE = (theme: "light" | "dark") =>
   `https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=${theme}`;
 
-function FazierBadge() {
-  const img = "h-[2.375rem] w-auto"; // 103x44 drawn at 89x38, the row's height
+type BadgeProps = { tabIndex?: number };
+
+function FazierBadge({ tabIndex }: BadgeProps) {
+  const img = "h-[2.375rem] w-auto";
   return (
     <a
       href="https://fazier.com/launches/rdyrct.com"
+      tabIndex={tabIndex}
       target="_blank"
       rel="noopener"
       className="inline-flex shrink-0 rounded-md opacity-90 transition-opacity hover:opacity-100"
@@ -139,16 +120,13 @@ function FazierBadge() {
   );
 }
 
-/**
- * PeerPush's trending badge, from their own embed code: like Fazier's, their
- * page and image, not a copy (img-src allows peerpush.com for rdyrct.com's
- * build alone). One image for both themes; it is 230x65, drawn at the row's
- * 38px.
- */
-function PeerPushBadge() {
+// From their own embed code: like Fazier's, their page and image, not a copy
+// (img-src allows peerpush.com for rdyrct.com's build alone).
+function PeerPushBadge({ tabIndex }: BadgeProps) {
   return (
     <a
       href="https://peerpush.com/p/rdyrct"
+      tabIndex={tabIndex}
       target="_blank"
       rel="noopener"
       className="inline-flex shrink-0 rounded-md opacity-90 transition-opacity hover:opacity-100"
@@ -162,6 +140,146 @@ function PeerPushBadge() {
         className="h-[2.375rem] w-auto"
       />
     </a>
+  );
+}
+
+// From their embed code, their own images (img-src allows launchstag.com for rdyrct.com's build alone).
+function LaunchstagBadge({ tabIndex }: BadgeProps) {
+  const img = "h-[2.375rem] w-auto";
+  return (
+    <a
+      href="https://launchstag.com/p/rdyrct"
+      tabIndex={tabIndex}
+      target="_blank"
+      rel="noopener"
+      className="inline-flex shrink-0 rounded-md opacity-90 transition-opacity hover:opacity-100"
+    >
+      <img
+        src="https://launchstag.com/badge-light.svg"
+        width={198}
+        height={62}
+        alt="Featured on Launchstag"
+        loading="lazy"
+        className={cn(img, "[:root[data-theme=dark]_&]:hidden")}
+      />
+      <img
+        src="https://launchstag.com/badge-dark.svg"
+        width={198}
+        height={62}
+        alt="Featured on Launchstag"
+        loading="lazy"
+        className={cn(img, "hidden [:root[data-theme=dark]_&]:block")}
+      />
+    </a>
+  );
+}
+
+// Their embed code uses the dark image; the light one is the same badge on a light background.
+// img-src allows www.betterlaunch.co for rdyrct.com's build alone.
+function BetterLaunchBadge({ tabIndex }: BadgeProps) {
+  const img = "h-[2.375rem] w-auto";
+  return (
+    <a
+      href="https://www.betterlaunch.co/product/rdyrct"
+      tabIndex={tabIndex}
+      target="_blank"
+      rel="noopener"
+      className="inline-flex shrink-0 rounded-md opacity-90 transition-opacity hover:opacity-100"
+    >
+      <img
+        src="https://www.betterlaunch.co/badge-discover-light.svg"
+        width={200}
+        height={56}
+        alt="Launching on Better Launch"
+        loading="lazy"
+        className={cn(img, "[:root[data-theme=dark]_&]:hidden")}
+      />
+      <img
+        src="https://www.betterlaunch.co/badge-discover-dark.svg"
+        width={200}
+        height={56}
+        alt="Launching on Better Launch"
+        loading="lazy"
+        className={cn(img, "hidden [:root[data-theme=dark]_&]:block")}
+      />
+    </a>
+  );
+}
+
+// From their embed code: markup and inline styles, no image, so it needs nothing from the CSP.
+function LaunchedToolsBadge({ tabIndex }: BadgeProps) {
+  return (
+    <a
+      href="https://launched.tools/tools/rdyrct"
+      tabIndex={tabIndex}
+      target="_blank"
+      rel="noopener"
+      className="shrink-0 opacity-90 transition-opacity hover:opacity-100"
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 8,
+        background: "transparent",
+        border: "1px solid #D4D7C9",
+        borderRadius: 10,
+        padding: "5px 12px",
+        textDecoration: "none",
+        fontFamily: "sans-serif",
+      }}
+    >
+      <span
+        style={{
+          width: 22,
+          height: 22,
+          borderRadius: 6,
+          background: "#C6F94E",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <svg width="13" height="13" viewBox="128 120 264 264" aria-hidden="true">
+          <path d="M214 120 L392 120 L392 298 Z" fill="#15170F" />
+          <path d="M156 356 L322 190" stroke="#15170F" strokeWidth="78" fill="none" />
+        </svg>
+      </span>
+      <span style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}>
+        <span style={{ fontWeight: 700, fontSize: 12, color: "var(--text)" }}>
+          Featured on launched.tools
+        </span>
+        <span style={{ fontSize: 10, color: "#878C79" }}>REVIEWED ✓</span>
+      </span>
+    </a>
+  );
+}
+
+function Badges({ tabIndex }: BadgeProps) {
+  return (
+    <>
+      <FazierBadge tabIndex={tabIndex} />
+      <PeerPushBadge tabIndex={tabIndex} />
+      <LaunchstagBadge tabIndex={tabIndex} />
+      <BetterLaunchBadge tabIndex={tabIndex} />
+      <LaunchedToolsBadge tabIndex={tabIndex} />
+    </>
+  );
+}
+
+// Every badge is in the prerendered HTML, which is what each directory's checker reads; the
+// animation is CSS on that markup. The second copy only closes the loop: it is hidden from
+// screen readers and the tab order, and gone under reduced motion.
+function BadgeCarousel() {
+  return (
+    <div className="badge-carousel w-full max-w-[22rem] overflow-hidden">
+      <div className="badge-track flex w-max">
+        <div className="flex shrink-0 items-center gap-3 pr-3">
+          <Badges />
+        </div>
+        <div className="badge-copy flex shrink-0 items-center gap-3 pr-3" aria-hidden="true">
+          <Badges tabIndex={-1} />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -189,8 +307,6 @@ export function Footer({ featured = false }: { featured?: boolean }) {
           </div>
 
           <Column title="Product">
-            {/* A real page people search for, not just a legal link: it is the
-                only entry point to the app that needs no account at all. */}
             <li>
               <MarketingLink to="/qr-code-generator" className={linkClass}>
                 QR generator
@@ -216,9 +332,7 @@ export function Footer({ featured = false }: { featured?: boolean }) {
                 Pricing
               </MarketingLink>
             </li>
-            {/* Down here rather than in the header: somebody looking for the
-                roadmap is looking for it on purpose, and the header's three
-                slots belong to the pages that sell. */}
+            {/* Down here rather than in the header: the header's three slots belong to the pages that sell. */}
             <li>
               <MarketingLink to="/roadmap" className={linkClass}>
                 Roadmap
@@ -231,9 +345,8 @@ export function Footer({ featured = false }: { featured?: boolean }) {
             </li>
           </Column>
 
-          {/* The blog is a separate Worker behind the /blog* route, so its link
-              is a plain anchor: a client-side Link would try to render a path
-              the SPA does not have. */}
+          {/* The blog is a separate Worker behind the /blog* route, so its link is a plain anchor:
+             a client-side Link would try to render a path the SPA does not have. */}
           <Column title="Company">
             <li>
               <a href="/blog" className={linkClass}>
@@ -255,9 +368,8 @@ export function Footer({ featured = false }: { featured?: boolean }) {
                 Report a link
               </MarketingLink>
             </li>
-            {/* Not on a phone: the header carries a GitHub link there, and
-                dropping this one leaves Company the same length as Product,
-                so the two columns end together. */}
+            {/* Not on a phone: the header's GitHub icon covers it there, and dropping this one
+               leaves Company the same length as Product. */}
             <li className="max-sm:hidden">
               <a href={GITHUB_URL} target="_blank" rel="noreferrer" className={linkClass}>
                 GitHub
@@ -292,6 +404,11 @@ export function Footer({ featured = false }: { featured?: boolean }) {
               </MarketingLink>
             </li>
             <li>
+              <MarketingLink to="/flowcode-alternative" className={linkClass}>
+                Flowcode alternative
+              </MarketingLink>
+            </li>
+            <li>
               <MarketingLink to="/qr-code-monkey-alternative" className={linkClass}>
                 QR Code Monkey alternative
               </MarketingLink>
@@ -304,14 +421,12 @@ export function Footer({ featured = false }: { featured?: boolean }) {
           </Column>
         </div>
 
-        {/* On a phone: the legal links on one line, then the copyright and the
-            theme switch sharing the next. `contents` hands nav and switch to
-            this grid there, and from sm up they are one flex group again. */}
+        {/* On a phone `contents` hands nav and switch to this grid; from sm up they are one flex group again. */}
         <div className="mt-8 grid grid-cols-[1fr_auto] items-center gap-y-4 border-t border-border pt-6 text-xs sm:mt-10 sm:flex sm:justify-between sm:gap-3">
-          {/* On a phone the credit stacks under the copyright, and the dot
-              between them goes, so nothing dangles at a line end. */}
           <div className="flex items-center gap-x-2 max-sm:flex-col max-sm:items-start max-sm:gap-y-2">
-            <span>© {new Date().getFullYear()} Andrea Bruno</span>
+            <span>
+              © {new Date().getFullYear()} {BUSINESS.name} · P.IVA {BUSINESS.vatNumber}
+            </span>
             {featured && (
               <>
                 <span aria-hidden="true" className="max-sm:hidden">
@@ -332,8 +447,7 @@ export function Footer({ featured = false }: { featured?: boolean }) {
                       </a>
                     ))}
                   </span>
-                  <FazierBadge />
-                  <PeerPushBadge />
+                  <BadgeCarousel />
                 </span>
               </>
             )}

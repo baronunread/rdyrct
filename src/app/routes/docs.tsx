@@ -1,19 +1,4 @@
-/**
- * Developer docs: the REST API and the MCP server, each its own chapter
- * behind an anchor (#api, #mcp) rather than separate pages. One person
- * maintains this, and two real chapters do not earn two page loads yet;
- * split the moment a third chapter (an OpenAPI reference, #133) makes the
- * page too long to scan.
- *
- * Its own shell, not <MarketingPage>: that component is a centred hero over
- * prose, right for a page that is selling something. Docs are reference
- * material somebody scans and jumps around in, so this reads left-aligned
- * with a chapter list beside it instead, the shape a person expects from
- * Stripe's or GitHub's docs rather than a landing page. It still reuses
- * MarketingPage's own pieces (header, footer, SEO, the marketing-scroll
- * ride-up) so it stays the same product outside the content area, and the
- * outer width stays the shared page-column, like every public page.
- */
+/** Two chapters behind anchors rather than separate pages; split when a third (#133) makes the page too long. */
 import type { ReactNode } from "react";
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import { highlight, type LanguageName } from "sugar-high";
@@ -32,9 +17,6 @@ import { copyToClipboard } from "../lib/clipboard";
 import { useToast } from "../ui/toast";
 import { useMcpUrl } from "../lib/mcp-url";
 
-/** A static, developer-written example, highlighted and copyable. `lang`
- * defaults to plaintext for the HTTP request-line/header lines sugar-high
- * has no grammar for; pass "json" for an actual JSON body. */
 function CodeBlock({
   children,
   lang = "plaintext",
@@ -86,8 +68,6 @@ const CHAPTERS = [
   { id: "mcp", label: "MCP server" },
 ];
 
-/** The chapter list: a sticky left rail of stacked links from lg up, a row
- * of pills above the content on anything narrower. Same links, two shapes. */
 function ChapterNav({ className, pills }: { className?: string; pills?: boolean }) {
   return (
     <nav className={className}>
@@ -183,14 +163,15 @@ export function DocsPage() {
                 <ChapterNav className="sticky top-20 flex flex-col gap-0.5" />
               </aside>
 
-              {/* A reading measure, however wide the page column is. */}
               <div className="min-w-0 max-w-3xl flex-1">
                 <Chapter id="api" title="REST API">
                   <p>
                     Every organization route under{" "}
-                    <code className="font-mono">/api/orgs/:orgId</code> answers to a scoped API key
-                    the same way it answers to a signed-in browser: create, read, update and delete
-                    links, read click analytics, manage domains and members.
+                    <code className="font-mono">/api/orgs/:orgId</code> answers to an API key the
+                    same way it answers to a signed-in browser: create, read, update and delete
+                    links, read click analytics, manage domains and members. A key acts as the
+                    account that made it, in every organization that account belongs to, with the
+                    role it has in each.
                   </p>
 
                   <h3 className="mt-2 font-bold">Getting a key</h3>
@@ -278,7 +259,7 @@ Authorization: Bearer rdyrct_live_...`}</CodeBlock>
                     change what the signed-in account has permission for: reading needs at least a{" "}
                     <code className="font-mono">viewer</code> role on the organization, most writes
                     need <code className="font-mono">member</code>. What a tool can do is capped by
-                    the org's plan limits (links, domains, and so on), the same limits that apply in
+                    the org's plan limits (links, domains, members), the same limits that apply in
                     the app itself.
                   </p>
 
@@ -313,14 +294,14 @@ Authorization: Bearer rdyrct_live_...`}</CodeBlock>
                     <li>"Shorten this URL and tag it 'launch': https://example.com/blog/post"</li>
                     <li>"Make a QR code for our menu page"</li>
                     <li>"How many clicks has my 'launch' link gotten, by country?"</li>
-                    <li>"What's my org's plan usage, links and domains?"</li>
+                    <li>"How many links does my plan allow, and how many are left?"</li>
                     <li>"Invite jane@company.com to my org as a member"</li>
                   </ul>
 
                   <h3 className="mt-2 font-bold">API key (alternative to OAuth)</h3>
                   <p>
                     For a client that takes a static bearer token instead of doing OAuth itself, use
-                    a scoped{" "}
+                    an{" "}
                     <a href="/api-keys" className="text-accent hover:underline">
                       API key
                     </a>{" "}

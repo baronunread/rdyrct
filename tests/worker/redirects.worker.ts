@@ -3,12 +3,15 @@ import { env } from "cloudflare:workers";
 import { reset } from "cloudflare:test";
 import {
   applyTestMigrations,
+  authEnv,
   bufferedClicks,
   clicksStub,
+  exhaustedLimit,
   fetchWorker,
   overrideEnv,
   overriding,
   resetClicks,
+  rateLimits,
 } from "./support";
 
 // SAFETY: vitest.config.ts binds SHARED_LINK_HOST for every worker test.
@@ -44,9 +47,6 @@ beforeEach(async () => {
   ]);
 });
 
-/** The custom domain (go.example.com -> org-1) plus its one KV-published
- * slug ("pricing" -> link-2), shared by every test that exercises
- * custom-domain resolution. */
 async function putCustomDomainAndSlug(): Promise<void> {
   await env.LINKS.put(
     "domain:go.example.com",
@@ -73,7 +73,6 @@ describe("redirect hot path", () => {
     const buffered = await bufferedClicks();
     expect(buffered).toHaveLength(1);
     expect(buffered[0]).toMatchObject({ linkId: "link-1", orgId: "org-1" });
-    // Buffered, not yet flushed to D1.
     expect(
       (await env.DB.prepare("select count(*) as count from clicks").first<{ count: number }>())
         ?.count,
@@ -85,10 +84,8 @@ describe("redirect hot path", () => {
       "slug:summer",
       JSON.stringify({ linkId: "link-1", orgId: "org-1", url: "https://example.com/sale" }),
     );
-    // A domain entry under this exact host, with a different destination and
-    // no slug of its own: if the shared-host check ever stopped short-
-    // circuiting before the custom-domain lookup, this is what would answer
-    // instead, and the assertions below would catch it.
+    // A decoy: if the shared-host check stopped short-circuiting before the
+    // custom-domain lookup, this entry would answer instead.
     await env.LINKS.put(
       `domain:${sharedHost}`,
       JSON.stringify({
@@ -110,11 +107,9 @@ describe("redirect hot path", () => {
   });
 
   it("keeps the second shared link host redirect-only: no API, no app", async () => {
-    // SHARED_LINK_HOST never gets its own WAF rate-limiting rules (see
-    // docs/rate-limiting.md): those only ever go on APP_HOST's zone, on the
-    // premise that this host serves nothing but redirects. If it ever fell
-    // through to the app like APP_HOST does, auth would be reachable there
-    // unprotected by that layer.
+    // SHARED_LINK_HOST gets no WAF rate-limiting rules (docs/rate-limiting.md),
+    // since it only redirects. Falling through to the app would expose auth
+    // there without that layer.
     for (const path of ["/api/auth/get-session", "/api/reports", "/dashboard"]) {
       const res = await fetchWorker(
         new Request(`http://localhost${path}`, { headers: { host: sharedHost } }),
@@ -145,6 +140,34 @@ describe("redirect hot path", () => {
     expect(response.headers.get("location")).toBe("https://example.com/pricing");
   });
 
+  it("never reads a custom domain's link through a colon path on the app or shared host", async () => {
+    // Shared keys are `slug:<slug>` and custom-domain keys are
+    // `slug:<host>:<slug>`, so a shared-host slug holding a colon would land
+    // in another tenant's namespace. No real slug holds one (SLUG_RE).
+    await putCustomDomainAndSlug();
+
+    for (const host of [undefined, sharedHost]) {
+      const response = await fetchWorker(
+        new Request("http://localhost/go.example.com:pricing", {
+          headers: host ? { host } : {},
+          redirect: "manual",
+        }),
+      );
+      expect(response.status, `status on ${host ?? "the app host"}`).toBe(404);
+      expect(response.headers.get("location")).toBeNull();
+    }
+    expect(await bufferedClicks()).toEqual([]);
+
+    const own = await fetchWorker(
+      new Request("http://localhost/pricing", {
+        headers: { host: "go.example.com" },
+        redirect: "manual",
+      }),
+    );
+    expect(own.status).toBe(302);
+    expect(own.headers.get("location")).toBe("https://example.com/pricing");
+  });
+
   it("still redirects and skips the click enqueue when analytics is limited", async () => {
     await env.LINKS.put(
       "slug:viral",
@@ -154,15 +177,82 @@ describe("redirect hot path", () => {
         url: "https://example.com/viral",
       }),
     );
-    await env.RL_CLICK_RECORDING.limit({ key: "click:org:org-limited" });
-
     const response = await fetchWorker(
       new Request("http://localhost/viral", { redirect: "manual" }),
+      { ...authEnv(), ...rateLimits({ click: exhaustedLimit() }) },
     );
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("https://example.com/viral");
     expect(await bufferedClicks()).toEqual([]);
+  });
+
+  it("keys the click limiter to the visitor, so one flooder never drops another visitor's clicks", async () => {
+    await env.LINKS.put(
+      "slug:summer",
+      JSON.stringify({ linkId: "link-1", orgId: "org-1", url: "https://example.com/sale" }),
+    );
+    const keys: string[] = [];
+    const counts = new Map<string, number>();
+    const threePerKey: RateLimit = {
+      limit: async (options) => {
+        const key = String(options?.key);
+        keys.push(key);
+        const used = (counts.get(key) ?? 0) + 1;
+        counts.set(key, used);
+        return { success: used <= 3 };
+      },
+    };
+    const limitedEnv = overrideEnv(rateLimits({ click: threePerKey }));
+    const visit = async (ip: string) => {
+      const res = await fetchWorker(
+        new Request("http://localhost/summer", {
+          headers: { "cf-connecting-ip": ip },
+          redirect: "manual",
+        }),
+        limitedEnv,
+      );
+      expect(res.status).toBe(302);
+    };
+
+    for (let i = 0; i < 5; i++) await visit("203.0.113.1");
+    for (let i = 0; i < 2; i++) await visit("198.51.100.2");
+
+    expect(await bufferedClicks()).toHaveLength(5);
+    expect(new Set(keys).size).toBe(2);
+    // The key holds a digest, never the address.
+    for (const key of keys) {
+      expect(key).toMatch(/^click:org:org-1:[0-9a-f]{64}$/);
+      expect(key).not.toContain("203.0.113.1");
+      expect(key).not.toContain("198.51.100.2");
+    }
+  });
+
+  it("never lets x-forwarded-for mint a new click-limiter bucket", async () => {
+    await env.LINKS.put(
+      "slug:summer",
+      JSON.stringify({ linkId: "link-1", orgId: "org-1", url: "https://example.com/sale" }),
+    );
+    const keys: string[] = [];
+    const recordKeys: RateLimit = {
+      limit: async (options) => {
+        keys.push(String(options?.key));
+        return { success: true };
+      },
+    };
+    const limitedEnv = overrideEnv(rateLimits({ click: recordKeys }));
+    for (const forwarded of ["203.0.113.1", "203.0.113.2", "203.0.113.3"]) {
+      const res = await fetchWorker(
+        new Request("http://localhost/summer", {
+          headers: { "x-forwarded-for": forwarded },
+          redirect: "manual",
+        }),
+        limitedEnv,
+      );
+      expect(res.status).toBe(302);
+    }
+    // No trusted address: every click shares the org's bucket.
+    expect(keys).toEqual(["click:org:org-1", "click:org:org-1", "click:org:org-1"]);
   });
 
   it("still redirects when the hand-off to the click buffer fails", async () => {
@@ -220,12 +310,10 @@ describe("redirect hot path", () => {
   it("answers 404 on the shared host for a slug nobody registered", async () => {
     // Under a 200 this is a soft 404: the SPA shell canonicals at the landing
     // page, so every mistyped or retired short link asked a crawler to index
-    // it as a duplicate of the home page. Google had five pages "discovered,
-    // not indexed" and an unbounded supply of these competing for the crawl.
+    // it as a duplicate of the home page.
     const res = await fetchWorker(new Request("http://localhost/no-such-slug"));
 
     expect(res.status).toBe(404);
-    // Still the SPA: the browser gets the app, which renders its NotFound page.
     expect(await res.text()).toContain('<div id="root">');
   });
 
@@ -252,10 +340,8 @@ describe("redirect hot path", () => {
   it("resolves a trailing-slash slug on a custom domain without a detour through the SPA's redirect", async () => {
     await putCustomDomainAndSlug();
 
-    // The custom-domain middleware is a dead end for its own host (it never
-    // calls next()), so it has to strip the trailing slash itself: it can't
-    // rely on the shared-domain trimTrailingSlash middleware registered
-    // after it.
+    // The custom-domain middleware never calls next(), so it must strip the
+    // trailing slash itself, not rely on trimTrailingSlash registered after it.
     const res = await fetchWorker(
       new Request("http://localhost/pricing/", {
         headers: { host: "go.example.com" },
@@ -279,8 +365,6 @@ describe("redirect hot path", () => {
   });
 
   it("leaves the app's own root keywords on 200", async () => {
-    // The 404 above is decided one line below the RESERVED_SLUGS check, so the
-    // way to get it wrong is to start 404ing the pages the SPA serves.
     for (const path of ["/", "/privacy", "/qr-code-generator", "/dashboard"]) {
       const res = await fetchWorker(new Request(`http://localhost${path}`));
       expect(res.status, `status of ${path}`).toBe(200);

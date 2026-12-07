@@ -8,18 +8,16 @@ import {
   exhaustedLimit,
   openLimit,
   overrideEnv,
+  rateLimits,
   recordingLimit,
 } from "./support";
 import type { JsonValue } from "../../src/shared/types";
 
 const RESET_PATH = "/api/auth/email-otp/request-password-reset";
 
-/**
- * One password-reset request. `callerIp` fills cf-connecting-ip, which is
- * the only input to the per-caller key: without it every request in a test
- * looks like the same caller, and a limiter that keyed on the caller by
- * mistake would pass the distributed-caller cases below.
- */
+// `callerIp` fills cf-connecting-ip, the only input to the per-caller key.
+// Without it every request looks like one caller, and a limiter keyed on the
+// caller by mistake would pass the distributed-caller cases below.
 async function requestReset(
   testEnv: Env,
   email: JsonValue,
@@ -44,11 +42,9 @@ afterEach(reset);
 
 describe("recipient-keyed email rate limit (#50)", () => {
   it("refuses a send once the recipient's budget is gone, even though the caller's is not", async () => {
-    const testEnv = overrideEnv({
-      RL_EMAIL: openLimit(),
-      RL_AUTH_PUBLIC: openLimit(),
-      RL_EMAIL_RECIPIENT: exhaustedLimit(),
-    });
+    const testEnv = overrideEnv(
+      rateLimits({ email: openLimit(), auth: openLimit(), email_recipient: exhaustedLimit() }),
+    );
 
     const res = await requestReset(testEnv, "victim@example.com");
 
@@ -57,11 +53,11 @@ describe("recipient-keyed email rate limit (#50)", () => {
 
   it("is indistinguishable from the caller limit, so it leaks no account state", async () => {
     const callerLimited = await requestReset(
-      overrideEnv({ RL_EMAIL: exhaustedLimit(), RL_EMAIL_RECIPIENT: openLimit() }),
+      overrideEnv(rateLimits({ email: exhaustedLimit(), email_recipient: openLimit() })),
       "victim@example.com",
     );
     const recipientLimited = await requestReset(
-      overrideEnv({ RL_EMAIL: openLimit(), RL_EMAIL_RECIPIENT: exhaustedLimit() }),
+      overrideEnv(rateLimits({ email: openLimit(), email_recipient: exhaustedLimit() })),
       "victim@example.com",
     );
 
@@ -75,17 +71,18 @@ describe("recipient-keyed email rate limit (#50)", () => {
   it("keys on the recipient, not the caller, so distributed callers share one budget", async () => {
     const callerKeys: string[] = [];
     const recipientKeys: string[] = [];
-    const testEnv = overrideEnv({
-      RL_EMAIL: recordingLimit(callerKeys),
-      RL_EMAIL_RECIPIENT: recordingLimit(recipientKeys),
-    });
+    const testEnv = overrideEnv(
+      rateLimits({
+        email: recordingLimit(callerKeys),
+        email_recipient: recordingLimit(recipientKeys),
+      }),
+    );
 
-    // One recipient, two callers. Recording both budgets' keys is what makes
-    // this an assertion rather than a coincidence: the callers have to come
-    // out different for "the recipient key is the same anyway" to mean
-    // anything.
+    // The callers' keys have to differ for "the recipient key is the same
+    // anyway" to mean anything.
     await requestReset(testEnv, "victim@example.com", "203.0.113.7");
-    await requestReset(testEnv, "VICTIM@Example.com  ", "198.51.100.4");
+    // No padding: better-auth 1.7.27 refuses an address with spaces round it.
+    await requestReset(testEnv, "VICTIM@Example.com", "198.51.100.4");
 
     expect(callerKeys).toHaveLength(2);
     expect(callerKeys[0]).not.toBe(callerKeys[1]);
@@ -94,9 +91,6 @@ describe("recipient-keyed email rate limit (#50)", () => {
   });
 
   it("stops a second caller once the recipient's budget is gone", async () => {
-    // The behaviour the key assertion above implies, spelled out: a fresh
-    // caller with its own untouched per-caller budget still gets refused,
-    // because the budget that ran out belongs to the address.
     const spent = new Set<string>();
     const recipientBudgetOfOne: RateLimit = {
       limit: async (options) => {
@@ -106,10 +100,9 @@ describe("recipient-keyed email rate limit (#50)", () => {
         return { success };
       },
     };
-    const testEnv = overrideEnv({
-      RL_EMAIL: openLimit(),
-      RL_EMAIL_RECIPIENT: recipientBudgetOfOne,
-    });
+    const testEnv = overrideEnv(
+      rateLimits({ email: openLimit(), email_recipient: recipientBudgetOfOne }),
+    );
 
     const first = await requestReset(testEnv, "victim@example.com", "203.0.113.7");
     const second = await requestReset(testEnv, "victim@example.com", "198.51.100.4");
@@ -124,10 +117,9 @@ describe("recipient-keyed email rate limit (#50)", () => {
 
   it("gives a different recipient its own budget", async () => {
     const keys: string[] = [];
-    const testEnv = overrideEnv({
-      RL_EMAIL: openLimit(),
-      RL_EMAIL_RECIPIENT: recordingLimit(keys),
-    });
+    const testEnv = overrideEnv(
+      rateLimits({ email: openLimit(), email_recipient: recordingLimit(keys) }),
+    );
 
     await requestReset(testEnv, "one@example.com");
     await requestReset(testEnv, "two@example.com");
@@ -137,10 +129,9 @@ describe("recipient-keyed email rate limit (#50)", () => {
 
   it("never puts the raw address in the rate-limit key", async () => {
     const keys: string[] = [];
-    const testEnv = overrideEnv({
-      RL_EMAIL: openLimit(),
-      RL_EMAIL_RECIPIENT: recordingLimit(keys),
-    });
+    const testEnv = overrideEnv(
+      rateLimits({ email: openLimit(), email_recipient: recordingLimit(keys) }),
+    );
 
     await requestReset(testEnv, "victim@example.com");
 
@@ -150,10 +141,9 @@ describe("recipient-keyed email rate limit (#50)", () => {
 
   it("does not consume a recipient budget when the body names no address", async () => {
     const keys: string[] = [];
-    const testEnv = overrideEnv({
-      RL_EMAIL: openLimit(),
-      RL_EMAIL_RECIPIENT: recordingLimit(keys),
-    });
+    const testEnv = overrideEnv(
+      rateLimits({ email: openLimit(), email_recipient: recordingLimit(keys) }),
+    );
 
     await requestReset(testEnv, 42);
 
@@ -161,9 +151,8 @@ describe("recipient-keyed email rate limit (#50)", () => {
   });
 
   it("leaves the body readable for the auth handler downstream", async () => {
-    // The limiter clones the request to look at `email`. If it consumed the
-    // original stream instead, BetterAuth would receive an empty body and
-    // this would not reach its "user not found" path at all.
+    // The limiter clones the request to read `email`; consuming the original
+    // would hand BetterAuth an empty body and skip its "user not found" path.
     const res = await requestReset(authEnv(), "nobody@example.com");
 
     expect(res.status).toBeLessThan(500);
