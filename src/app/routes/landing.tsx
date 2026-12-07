@@ -91,12 +91,12 @@ const faqs = [
   },
   {
     q: "Can I make a QR code with my logo?",
-    a: "Yes, on a paid plan: point the QR at a short link you own, change where it goes after printing, and see how many scans a poster, flyer or packaging insert produced. If you only need a code that never changes, our QR code generator is free and needs no account: pick the dot and corner style, set the colors, drop in a logo, and download a PNG or an SVG. Its codes are fixed, so they cannot be edited or count scans.",
+    a: "Yes, on a paid plan. On every plan, free included, each short link has a QR code: change where it goes after printing, and see how many scans a poster, flyer or packaging insert produced. If you only need a code that never changes, our QR code generator is free and needs no account: pick the dot and corner style, set the colors, drop in a logo, and download a PNG or an SVG. Its codes are fixed, so they cannot be edited or count scans.",
     aNode: (
       <>
-        Yes, on a paid plan: point the QR at a short link you own, change where it goes after
-        printing, and see how many scans a poster, flyer or packaging insert produced. If you only
-        need a code that never changes, our{" "}
+        Yes, on a paid plan. On every plan, free included, each short link has a QR code: change
+        where it goes after printing, and see how many scans a poster, flyer or packaging insert
+        produced. If you only need a code that never changes, our{" "}
         <MarketingLink to="/qr-code-generator" className="text-accent hover:underline">
           QR code generator
         </MarketingLink>{" "}

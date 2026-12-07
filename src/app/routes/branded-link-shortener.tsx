@@ -13,12 +13,12 @@ const PATH = "/branded-link-shortener";
 
 const STEPS = [
   {
-    title: "Point a hostname at rdyrct",
-    body: "At your DNS provider, add a CNAME record for a hostname you own, such as go.yourcompany.com.",
+    title: "Add the hostname in rdyrct",
+    body: "On the Domains page, type a hostname you own, such as go.yourcompany.com. rdyrct shows the record to add, with a copy button.",
   },
   {
-    title: "Add it in rdyrct",
-    body: "We see the record and issue a TLS certificate for it. Nothing to renew, ever.",
+    title: "Add the CNAME record",
+    body: "At your DNS provider, add a CNAME from go.yourcompany.com to rdyrct.com. We see it, usually within minutes, and issue a TLS certificate. Nothing to renew, ever.",
   },
   {
     title: "Make links with words you choose",
@@ -68,19 +68,15 @@ export function BrandedLinkShortenerPage() {
     <MarketingPage
       path={PATH}
       title="Custom URL shortener"
-      intro="A branded link shortener on your own domain, with words you choose after the slash. People can see who sent a link before they tap it."
+      intro="A branded link shortener on your own domain, with words you choose after the slash, on the Hobby and Pro plans. People can see who sent a link before they tap it."
     >
       <FramedSections>
-        <FrameSection title="Why brand a short link">
-          <p className="max-w-3xl text-pretty text-muted">
-            A link on a generic shortener could lead anywhere, so people hesitate before they tap
-            it, and spam filters treat it the same way. A link on your own domain says who sent it,
-            and the words after the slash say what is behind it. With rdyrct that costs{" "}
-            {PLAN_PRICES.hobby} a month, certificate included.
-          </p>
-        </FrameSection>
-
         <FrameSection title="Set up in three steps">
+          <p className="max-w-3xl text-pretty text-muted">
+            Custom domains come with the paid plans: {PLAN_LIMITS.hobby.domains} on Hobby (
+            {PLAN_PRICES.hobby} a month), {PLAN_LIMITS.pro.domains} on Pro ({PLAN_PRICES.pro} a
+            month). The free plan uses our shared domain. An owner or admin adds the domain.
+          </p>
           <ol className="grid gap-6 sm:grid-cols-3">
             {STEPS.map((step, index) => (
               <li key={step.title} className="flex flex-col gap-2">
@@ -90,6 +86,15 @@ export function BrandedLinkShortenerPage() {
               </li>
             ))}
           </ol>
+        </FrameSection>
+
+        <FrameSection title="Why brand a short link">
+          <p className="max-w-3xl text-pretty text-muted">
+            A link on a generic shortener could lead anywhere, so people hesitate before they tap
+            it, and spam filters treat it the same way. A link on your own domain says who sent it,
+            and the words after the slash say what is behind it. With rdyrct that costs{" "}
+            {PLAN_PRICES.hobby} a month, certificate included.
+          </p>
         </FrameSection>
 
         <FrameSection title="What it costs">

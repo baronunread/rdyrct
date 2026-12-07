@@ -30,12 +30,12 @@ Prefer a terminal? `bun run setup` does the same from a clone: see [Deploy to Cl
 - **Short links** with custom or random slugs, optional UTM parameters (source, medium, campaign, term, content) applied at redirect time.
 - **Grouped link addresses**: renaming a link keeps the old slug redirecting for 48 hours before it's freed, and a link can carry extra aliases that all redirect to the same destination.
 - **QR codes** per link, with live preview and PNG/SVG download. Paid plans add a logo in the center and custom dot styles and colors.
-- **Custom domains** (paid plans: 1 on Hobby, 5 on Pro): connect `links.yourbrand.com` via Cloudflare for SaaS, with slugs namespaced per domain.
+- **Custom domains** (paid plans: 1 on Hobby, 5 on Pro): connect `links.yourbrand.com` via Cloudflare for SaaS, with slugs namespaced per domain. On rdyrct.com, add the hostname on the Domains page, then add a CNAME from it to `rdyrct.com` at your DNS provider; rdyrct issues the certificate. Nothing to do in Cloudflare.
 - **Link import and export**: bring links in from Bitly, Short.io, Rebrandly, Dub or any CSV (paid plans, up to 20,000 rows), and export them to CSV.
 - **REST API and MCP server**: API keys for the REST API (each acts as its account, with that account's roles), and a hosted MCP server at `/api/mcp` with OAuth. See `/docs`.
 - **Organizations** with `owner` / `admin` / `member` / `viewer` roles: admins manage the team, domains, and billing; members manage links; viewers read.
 - **Magic-link invites**: single-use, valid for 7 days, sent by email.
-- **Privacy-friendly analytics**: clicks per day, top links, countries, referrers, devices. No IP addresses are ever stored.
+- **Privacy-friendly analytics**: clicks per day, top links, countries, referrers, device types (mobile, tablet, desktop). No browser or OS field, and no IP addresses are ever stored.
 - **Per-user Free/Hobby/Pro billing** through [Polar](https://polar.sh), which acts as Merchant of Record and handles tax/VAT.
 - **Newsletters with consent kept in your database**: two lists (product news, offers), each opted into on its own, sent from the app through Resend, with a one-click unsubscribe in every email.
 - **Secret-pinned superadmin console**: the account matching `SUPERADMIN_EMAIL` gets a cloud-console panel for usage, org drill-down, and plan management. It 404s for everyone else.
@@ -208,6 +208,8 @@ bunx wrangler secret bulk prod.secrets.env && rm prod.secrets.env
 ```
 
 ### Move to your own domain
+
+For self-hosters: this moves your own copy of the app. To put short links on your domain at rdyrct.com, use the Domains page instead (see Custom domains under [Features](#features)).
 
 Started on `workers.dev`, from the button or from setup? Clone your copy, run `bun run setup` and give it the domain (it has to be on your Cloudflare account), then commit `wrangler.jsonc` and push. Setup attaches the domain and keeps your data, your secrets and the session key. By hand instead: Cloudflare dashboard → Workers → your worker → **Settings → Domains & Routes** → **Add → Custom domain**, then set `APP_URL` and `APP_HOST` in `wrangler.jsonc`, remove the vars that are rdyrct.com's (`MAIL_FROM`, `WELCOME_FROM`, `NEWSLETTER_FROM`, `NEWSLETTER_REPLY_TO`, `POSTAL_ADDRESS`, `POLAR_*`, `CF_ZONE_ID`, and `SENTRY_DSN` in a copy made before it became a secret) and `bun run deploy`. Short links live at the root (`https://links.example.com/<slug>`); the app is served on every other path. Keep routes out of `wrangler.jsonc`: a `routes` list replaces whatever is attached in the dashboard, and committing yours would hand it to every fork. The `*/*` route is only for customers' own domains (below).
 

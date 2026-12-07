@@ -148,8 +148,10 @@ Put short links on your own domain, such as go.yourcompany.com/spring, instead o
 
 ## Set up in three steps
 
-1. At your DNS provider, add a CNAME record for a hostname you own.
-2. Add the hostname in rdyrct. We see the record and issue a TLS certificate for it.
+Custom domains come with the paid plans: 1 on Hobby ($4 a month), 5 on Pro ($9 a month). The free plan uses our shared domain. An owner or admin adds the domain.
+
+1. On the Domains page in rdyrct, add a hostname you own, such as go.yourcompany.com. rdyrct shows the record to add.
+2. At your DNS provider, add a CNAME from go.yourcompany.com to rdyrct.com. We see it, usually within minutes, and issue a TLS certificate.
 3. Make links with words you choose. Each gets a QR code and click analytics by country, referrer and device.
 
 ## What it costs
@@ -312,7 +314,17 @@ Accept: application/json, text/event-stream
     "arguments": { "destination": "https://example.com/blog/post" }
   }
 }
-\`\`\``,
+\`\`\`
+
+## Custom domains
+
+On rdyrct.com, custom domains come with the paid plans: 1 on Hobby, 5 on Pro. The free plan uses the shared domain.
+
+1. An owner or admin adds a hostname you own, such as go.yourbrand.com, on the [Domains](/domains) page.
+2. At the domain's DNS provider, add a CNAME from go.yourbrand.com to rdyrct.com (the Domains page shows it too). Nothing to set up in Cloudflare.
+3. rdyrct sees the record, usually within minutes, and issues the TLS certificate. Then links on that domain take any slug you choose.
+
+Through the REST API: \`POST /api/orgs/:orgId/domains\` with \`{"hostname": "go.yourbrand.com"}\`, then \`GET /api/orgs/:orgId/domains/:id/records\` for the record to add.`,
   },
   "/changelog": {
     title: "rdyrct changelog - what changed in each release",
@@ -346,6 +358,8 @@ Each page compares price, custom domains, link limits and analytics history, and
 
 Bitly's first plan with a custom domain is Growth at $29 a month on annual billing. rdyrct includes one from $4 a month. If you need an enterprise contract, Bitly is the safer pick.
 
+Every rdyrct plan includes 1 organization; several is Enterprise.
+
 [Compare in full](/bitly-alternative) or [see rdyrct pricing](/pricing).`,
   },
   "/rebrandly-alternative": {
@@ -355,6 +369,8 @@ Bitly's first plan with a custom domain is Growth at $29 a month on annual billi
     markdown: `# Rebrandly alternative: rdyrct vs Rebrandly
 
 Rebrandly's free plan includes a custom domain and rdyrct's does not. Past the free plans, rdyrct costs less: a custom domain from $4 a month.
+
+Every rdyrct plan includes 1 organization; several is Enterprise.
 
 [Compare in full](/rebrandly-alternative) or [see rdyrct pricing](/pricing).`,
   },
@@ -366,6 +382,8 @@ Rebrandly's free plan includes a custom domain and rdyrct's does not. Past the f
 
 Dub's pricing page lists no free plan, and its plans start at $90 a month. rdyrct includes a custom domain from $4 a month. If you create thousands of links a month, Dub is built for that.
 
+Every rdyrct plan includes 1 organization; several is Enterprise.
+
 [Compare in full](/dub-alternative) or [see rdyrct pricing](/pricing).`,
   },
   "/short-io-alternative": {
@@ -375,6 +393,8 @@ Dub's pricing page lists no free plan, and its plans start at $90 a month. rdyrc
     markdown: `# Short.io alternative: rdyrct vs Short.io
 
 Short.io beats rdyrct on price and free-plan size. rdyrct is the better pick when click analytics must never store an IP address, or when you want to host the code yourself.
+
+Every rdyrct plan includes 1 organization; several is Enterprise.
 
 [Compare in full](/short-io-alternative) or [see rdyrct pricing](/pricing).`,
   },

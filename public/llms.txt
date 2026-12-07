@@ -25,7 +25,7 @@
 
 - Short links: random slugs on the shared domain, your own slugs on a custom domain
 - Branded QR codes with logo and style customization
-- Privacy-centric analytics: country, referrer, device, no IP tracking
+- Privacy-centric analytics: country, referrer, device type (mobile, tablet or desktop) and time; no browser or OS field, no IP address stored
 - Campaign tagging and UTM parameter support
 - Link health monitoring and activity heatmaps
 - REST API and hosted MCP server, free on every plan
@@ -34,9 +34,11 @@
 
 ## Pricing and Plans
 
+- Every plan (Free, Hobby, Pro) includes 1 organization
 - Free plan: up to 30 links, 7-day analytics, 5,000 clicks counted a month, random slugs
 - Hobby plan: $4/month, 500 links, 30-day analytics, 50,000 clicks counted a month, 1 custom domain, QR codes with your logo
 - Pro plan: $9/month, 3000 links, 365-day analytics, 500,000 clicks counted a month, email support
+- Custom domains (Hobby and Pro only): add the hostname on rdyrct's Domains page, then add a CNAME from that hostname to rdyrct.com at your DNS provider (the page shows it); rdyrct issues the TLS certificate
 - Enterprise: several organizations and higher limits, set up by hand (email support@mail.rdyrct.com)
 - Past a plan's monthly click count, links keep redirecting; only that month's later clicks go unrecorded
 

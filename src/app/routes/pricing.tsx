@@ -80,8 +80,9 @@ function PlanCards({ match }: { match: StoredPlan | null }) {
       </div>
       <EnterpriseNote />
       <p className="max-w-prose text-sm text-muted">
-        Clicks are counted for each organization over the calendar month. Past your plan's count,
-        links keep redirecting every visitor; only the counting stops, until the 1st.
+        Free, Hobby and Pro each include {PLAN_LIMITS.pro.orgs} organization. Clicks are counted for
+        each organization over the calendar month. Past your plan's count, links keep redirecting
+        every visitor; only the counting stops, until the 1st.
       </p>
     </div>
   );
@@ -319,7 +320,7 @@ export function PricingPage() {
     <MarketingPage
       path="/pricing"
       title={`URL shortener pricing: free, ${PLAN_PRICES.hobby} or ${PLAN_PRICES.pro} a month`}
-      intro="Only the organization's owner pays. Everyone they invite works under the owner's plan."
+      intro={`Every plan includes ${PLAN_LIMITS.pro.orgs} organization. Only its owner pays, and everyone they invite works under the owner's plan.`}
     >
       <PlanCards match={fit.plan} />
       <PlanFinder needs={needs} fit={fit} onChange={setNeeds} />
