@@ -1,21 +1,7 @@
-/**
- * What each public page calls itself in a search result and a link preview.
- *
- * Shared because two places need the same strings and must not drift: the
- * Worker writes them into the HTML it serves (src/worker/page-meta.ts), and
- * the SPA re-applies them on client-side navigation, where no new document is
- * fetched and the head would otherwise still describe the page somebody
- * arrived on.
- *
- * The homepage opens with the brand, as Dub, Bitly and Short.io do, then
- * says what it is: "URL shortener" and "QR code generator" are the searches.
- * The tool pages lead with the search itself. None says "free": a free plan
- * is a fact for the page to state, not a title.
- */
+/** Shared so the Worker's HTML and the SPA's client-side navigation never drift. */
 export interface PageMeta {
   title: string;
   description: string;
-  /** A hand-written representation for clients that prefer Markdown. */
   markdown?: string;
 }
 
@@ -39,18 +25,14 @@ export const PRERENDERED_PUBLIC_PATHS = new Set<string>([
   "/wifi-qr-code",
   "/qr-code-monkey-alternative",
   "/tinyurl-alternative",
+  "/flowcode-alternative",
   "/privacy",
   "/terms",
   "/report",
 ]);
 
-/**
- * What index.html ships, and therefore what every page that has no entry of
- * its own should read. Kept here rather than left implicit in the HTML: the
- * client hook has to put this back when it leaves a public page, and
- * "restore whatever the document arrived with" is wrong for exactly the
- * visitor who arrived on the public page itself.
- */
+/** The client hook restores this on leaving a public page: "what the document arrived with" is wrong
+ * for a visitor who arrived on the public page itself. */
 export const DEFAULT_PAGE_META: PageMeta = {
   title: "rdyrct - URL shortener and QR code generator",
   description:
@@ -70,7 +52,7 @@ rdyrct is a URL shortener and QR code generator for teams. Create short links on
 
 - Shorten a link without an account, then sign up to manage it.
 - Use a custom domain for links whose slug you choose.
-- Make QR codes with a logo, colours, rounded dots, and PNG or SVG downloads.
+- Make QR codes with a logo, colors, rounded dots, and PNG or SVG downloads.
 - See click country, referrer, device type, and time. rdyrct never stores an IP address.
 
 ## Getting started
@@ -83,12 +65,12 @@ rdyrct is a URL shortener and QR code generator for teams. Create short links on
       "Make a custom QR code for free: your logo, your colors, rounded dots, and a PNG or SVG download. No sign-up, no watermark, and the code is made in your browser.",
     markdown: `# QR code generator
 
-Make a QR code for a link or any text. Add your logo, choose colours and dot styles, then download a PNG or SVG. This QR code generator works in your browser, with no account or watermark.
+Make a QR code for a link or any text. Add your logo, choose colors and dot styles, then download a PNG or SVG. This QR code generator works in your browser, with no account or watermark.
 
 ## How to make a QR code
 
 1. Enter a link or text in the generator.
-2. Choose a dot style and colours, then add an optional logo.
+2. Choose a dot style and colors, then add an optional logo.
 3. Download the finished code as a PNG or SVG.
 
 ## PNG and SVG downloads
@@ -106,7 +88,7 @@ The QR code and optional logo are processed in your browser. rdyrct does not rec
   "/wifi-qr-code": {
     title: "WiFi QR code generator - share your WiFi password, free",
     description:
-      "Make a WiFi QR code that joins your network when a guest scans it: name, password and security, with your logo and colors. Free, no account, made in your browser.",
+      "Make a WiFi QR code that joins your network when a guest scans it: name, password and security, plus your logo. Free, no account, made in your browser.",
     markdown: `# WiFi QR code generator
 
 Make a QR code that joins your WiFi network when a guest points a phone camera at it. Enter the network name, the password and the kind of security (WPA, WEP or none), then download a PNG or SVG. No account, and the password never leaves your browser.
@@ -118,7 +100,7 @@ The code holds a line such as \`WIFI:T:WPA;S:Cafe guests;P:password;;\`, which i
   "/vcard-qr-code": {
     title: "vCard QR code generator - QR code for business cards, free",
     description:
-      "Put your contact details in a vCard QR code for a business card or badge: one scan saves you to a phone's contacts. Free, no account, PNG or SVG, made in your browser.",
+      "Put your contact details in a vCard QR code for a business card or badge: one scan saves you to a phone's contacts. Free, no account, PNG or SVG.",
     markdown: `# vCard QR code generator for business cards
 
 Put your name, phone, email, company and website in a QR code. One scan offers to save you as a contact on iPhone and Android. The code holds a vCard 3.0 and is made in your browser. No account, no watermark, no expiry.
@@ -159,7 +141,7 @@ Sources: [Google, August 1, 2025](https://blog.google/technology/developers/goog
   "/branded-link-shortener": {
     title: "Custom URL shortener - branded short links on your own domain",
     description:
-      "A custom URL shortener for your own domain: branded short links with words you choose, TLS set up for you, QR codes and click analytics. From $4 a month, with a free plan.",
+      "A custom URL shortener for your own domain: branded short links with words you choose, TLS included, QR codes and click analytics. Free plan, paid from $4.",
     markdown: `# Custom URL shortener
 
 Put short links on your own domain, such as go.yourcompany.com/spring, instead of a generic shortener's. People see who sent the link before they tap it.
@@ -181,24 +163,42 @@ Moving from Bitly, Rebrandly, Short.io or Dub? Import your links and keep the sa
 [See rdyrct and Rebrandly compared](/rebrandly-alternative) or [sign up free](/signup).`,
   },
   "/utm-builder": {
-    title: "UTM builder - tag links for Google Analytics, no account",
+    title: "UTM builder and generator for Google Analytics, free",
     description:
-      "Build a UTM link for free: add source, medium, campaign, term and content to any URL, check the values are lowercase, then copy it or shorten it. No sign-up.",
+      "A free UTM generator and campaign URL builder for Google Analytics: tag one link or hundreds at once, save your tags as templates, download a CSV. No sign-up.",
     markdown: `# UTM builder
 
-Add UTM parameters to a link so Google Analytics and other tools can tell which campaign sent each visitor. Fill in the fields, copy the tagged link, or shorten it. No account needed.
+A UTM builder and campaign URL builder: add UTM parameters to a link so Google Analytics and other tools can tell which campaign sent each visitor. Fill in the fields, copy the tagged link, or shorten it. No account needed.
+
+## Many links at once
+
+Choose Many links, paste one address per line and pick the channels (Newsletter, LinkedIn, Google Ads and others). The builder makes one tagged link for every address and channel, up to 500 at once. Copy them all, or download a CSV with each tag in its own column.
+
+## Templates
+
+Save the tags you reuse, such as your weekly newsletter, as a template. One click fills all five fields again. Templates stay in your browser.
 
 ## The parameters
 
-- \`utm_source\`: the site, newsletter or app that sent the visitor. Required by Google Analytics.
-- \`utm_medium\`: the channel, such as email, social, cpc, banner or qr. Required by Google Analytics.
-- \`utm_campaign\`: the campaign name, so every link in one campaign reports together.
-- \`utm_term\`: the paid keyword. Most links leave it out.
-- \`utm_content\`: which link of several in one place was clicked. Use it for A/B tests.
+- \`utm_source\`: where the visitor came from, such as google or newsletter. Google Analytics 4 shows it as Session source.
+- \`utm_medium\`: the kind of channel, such as email, social, cpc, banner or qr. Session medium.
+- \`utm_campaign\`: the campaign name, so every link in one campaign reports together. Session campaign.
+- \`utm_term\`: the paid keyword. Most links leave it out. Session manual term.
+- \`utm_content\`: which link of several in one place was clicked. Session manual ad content.
+- \`utm_id\`: a campaign ID, matching data you upload to Google Analytics. Session campaign ID. Add it by hand.
+
+Google advises always using source, medium and campaign. A missing one shows as (not set).
 
 ## Keep one spelling per value
 
-UTM values are case sensitive. "Spring-Sale" and "spring-sale" show up as two campaigns. Use lowercase with hyphens everywhere; the builder warns when a value strays from it.
+UTM values are case sensitive. "Spring-Sale" and "spring-sale" show up as two campaigns. Use lowercase with one separator everywhere; the builder warns when a value strays from it.
+
+## Common mistakes
+
+- Tagging links between your own pages. Tag only links that bring people to your site.
+- Mixing upper and lower case in one value.
+- Leaving out source, medium or campaign.
+- Putting personal data, such as an email address, in a tag.
 
 The link is built in your browser. Nothing you type is sent anywhere unless you shorten it.
 
@@ -230,7 +230,7 @@ rdyrct is an organization-based link shortener and QR code generator that runs e
 - 5 team members
 - 30-day click analytics
 - 50,000 clicks counted a month
-- QR codes with a logo, colours, and dot styles
+- QR codes with a logo, colors, and dot styles
 - 1 custom domain, with any slug you choose
 - 1 organization
 
@@ -242,7 +242,7 @@ rdyrct is an organization-based link shortener and QR code generator that runs e
 - 25 team members
 - 365-day click analytics
 - 500,000 clicks counted a month
-- QR codes with a logo, colours, and dot styles
+- QR codes with a logo, colors, and dot styles
 - 5 custom domains, with any slug you choose
 - 1 organization
 - Direct email support
@@ -255,7 +255,7 @@ Several organizations, custom limits and higher caps, set up by hand. Email [sup
 
 ## Self-hosting
 
-rdyrct is MIT licensed. Deploy it to your own Cloudflare account and set your own plan. You get everything Pro has except direct email support, for the cost of your own Cloudflare bill.
+rdyrct is MIT licensed. Deploy it to your own Cloudflare account and set your own plan. There are no plan limits and no direct email support, for the cost of your own Cloudflare bill.
 
 [Read the deploy guide](https://github.com/baronunread/rdyrct)
 
@@ -272,11 +272,11 @@ rdyrct is MIT licensed. Deploy it to your own Cloudflare account and set your ow
       "How to authenticate against the rdyrct REST API and its hosted MCP server: getting an API key, the endpoints, and the full MCP tool list. Free on every plan.",
     markdown: `# rdyrct developer docs
 
-The REST API answers to a scoped API key. The MCP server answers to OAuth (recommended) or the same key. Both are free on every plan.
+The REST API answers to an API key. The MCP server answers to OAuth (recommended) or the same key. Both are free on every plan.
 
 ## REST API
 
-Every organization route under \`/api/orgs/:orgId\` answers to a key the same way it answers to a signed-in browser: create, read, update and delete links, read click analytics, manage domains and members.
+Every organization route under \`/api/orgs/:orgId\` answers to a key the same way it answers to a signed-in browser: create, read, update and delete links, read click analytics, manage domains and members. A key acts as the account that made it, in every organization that account belongs to, with the role it has in each.
 
 **Getting a key**: while signed in, create one for an organization you own from [API keys](/api-keys), or directly: \`POST /api/orgs/:orgId/api-keys\` with \`{"name": "..."}\`. The response carries the raw key once.
 
@@ -293,7 +293,7 @@ A hosted [MCP](https://modelcontextprotocol.io) endpoint at \`{{MCP_URL}}\`, sta
 
 **OAuth (recommended)**: rdyrct is a full OAuth 2.1 authorization server for this endpoint. Point an MCP client at the URL above and it discovers the flow itself from \`/.well-known/oauth-protected-resource/api/mcp\`, no key to copy or lose. Revoke a connection any time from [API keys](/api-keys)' MCP tab.
 
-**API key**: the same scoped key as the REST API works too, with the same header.
+**API key**: the same key as the REST API works too, with the same header.
 
 Tools: \`create_link\`, \`update_link\`, \`delete_link\`, \`list_links\`, \`get_link_stats\`, \`get_org_stats\`, \`get_plan_usage\`, \`invite_member\`, \`generate_qr_code\`. Every tool but the last takes an optional \`org_id\`, and assumes your sole organization when it is left out.
 
@@ -317,7 +317,7 @@ Accept: application/json, text/event-stream
   "/changelog": {
     title: "rdyrct changelog - what changed in each release",
     description:
-      "What changed in each release of rdyrct, the open-source URL shortener and QR code generator: new features, fixes, and anything an upgrade changes for self-hosters.",
+      "What changed in each release of rdyrct, the open-source URL shortener and QR code generator: new features, fixes, and what an upgrade means for self-hosters.",
     markdown: `# rdyrct changelog
 
 What changed in each release. The full text is [CHANGELOG.md](https://github.com/baronunread/rdyrct/blob/main/CHANGELOG.md) in the repository, and every change is a [merged pull request](https://github.com/baronunread/rdyrct/pulls?q=is%3Apr+is%3Amerged).`,
@@ -334,6 +334,7 @@ What changed in each release. The full text is [CHANGELOG.md](https://github.com
 - [rdyrct vs Short.io](/short-io-alternative)
 - [rdyrct vs TinyURL](/tinyurl-alternative)
 - [rdyrct vs QR Code Monkey, QR.io and QR Code Generator Pro](/qr-code-monkey-alternative)
+- [rdyrct vs Flowcode](/flowcode-alternative)
 
 Each page compares price, custom domains, link limits and analytics history, and says where the other tool is the better choice.`,
   },
@@ -350,7 +351,7 @@ Bitly's first plan with a custom domain is Growth at $29 a month on annual billi
   "/rebrandly-alternative": {
     title: "Rebrandly alternative: rdyrct vs Rebrandly pricing, limits",
     description:
-      "rdyrct against Rebrandly: plan prices, custom domains, link and QR limits, and the one thing Rebrandly's free plan gives that ours does not. Start free, no card.",
+      "rdyrct against Rebrandly: plan prices, custom domains, link and QR limits, and the one thing Rebrandly's free plan gives that ours does not. Start free.",
     markdown: `# Rebrandly alternative: rdyrct vs Rebrandly
 
 Rebrandly's free plan includes a custom domain and rdyrct's does not. Past the free plans, rdyrct costs less: a custom domain from $4 a month.
@@ -386,6 +387,16 @@ Short.io beats rdyrct on price and free-plan size. rdyrct is the better pick whe
 For a static code with your logo, QR Code Monkey and rdyrct's [QR code generator](/qr-code-generator) are both free and need no account. rdyrct's has no ads and sends nothing you type to a server. To count scans or change a code after printing, QR.io charges $39.99 a month ($350 a year) for its one plan, and QR Code Generator Pro has a 14-day trial, then 2 to 250 dynamic codes by plan. rdyrct does it with a short link, free for 30 links, with logo codes from $4 a month.
 
 [Compare in full](/qr-code-monkey-alternative) or [see rdyrct pricing](/pricing).`,
+  },
+  "/flowcode-alternative": {
+    title: "Flowcode alternative: rdyrct vs Flowcode pricing and limits",
+    description:
+      "rdyrct against Flowcode: what each costs for QR codes, code and scan limits, and when Flowcode's landing pages and enterprise features are worth it. Start free.",
+    markdown: `# Flowcode alternative: rdyrct vs Flowcode
+
+Flowcode's free plan holds 2 codes, and its first paid plan, Pro Plus, is $25 a month billed annually for 50 codes. rdyrct's free plan holds 30 links, each with a QR code, and a custom domain starts at $4 a month. If you need landing pages, CRM integrations or an enterprise team, Flowcode is built for that.
+
+[Compare in full](/flowcode-alternative) or [see rdyrct pricing](/pricing).`,
   },
   "/tinyurl-alternative": {
     title: "TinyURL alternative: rdyrct vs TinyURL pricing and limits",
@@ -426,33 +437,35 @@ TinyURL shortens a link for free, with no account. Its branded domains and analy
       "What rdyrct stores and what it does not: click analytics keep country, referrer, device and time, never an IP address or a precise location.",
     markdown: `# Privacy policy
 
-This policy explains what rdyrct collects, why, the legal basis for it, and how you can exercise your rights. Last updated 26 October 2026.
+This policy explains what rdyrct collects, why, the legal basis for it, and how you can exercise your rights. Last updated 6 November 2026.
 
 ## Data controller
 
-Andrea Bruno is the data controller for rdyrct. For a privacy request or question, email [support@mail.rdyrct.com](mailto:support@mail.rdyrct.com).
+Andrea Bruno (Viale Gabriele D'Annunzio 23, 34138 Trieste (TS), Italy; P.IVA 01457780326) is the data controller for rdyrct. For a privacy request or question, email [support@mail.rdyrct.com](mailto:support@mail.rdyrct.com).
 
 ## Data we collect
 
-We collect your account email address and name, plus the organizations, links, domains, and settings you create. Click analytics keep only an approximate country, referrer host, device type, and timestamp. We do not store an IP address, precise location, or data that enables cross-site tracking. If you report a link, we store the address you report, your reason and note, and the email you choose to give.
+We collect your account email address and name, plus the organizations, links, domains, and settings you create. If you sign in with Google, Google tells us your email address and name. We store a profile picture or QR logo you upload, and which AI assistants or API keys you connected and when they were last used. A file you import from another link shortener is read in your browser; only its links reach us. Click analytics keep only an approximate country, referrer host, device type, and timestamp. We do not store an IP address, precise location, or data that enables cross-site tracking. If you report a link, we store the address you report, your reason and note, and the email you choose to give.
 
-If you accept analytics, PostHog records product events tied to your account. It does not autocapture what you type or replay your screen. Until you answer the banner, a few steps on the current page are held in browser memory: accepting sends them, rejecting discards them. Sentry receives technical error reports with the error, browser, and page path, after query strings are removed.
+If you accept analytics, PostHog records product events tied to your account. It does not autocapture what you type or replay your screen. Until you answer the banner, a few steps on the current page are held in browser memory: accepting sends them, rejecting discards them. Sentry receives technical error reports with the error, browser, and page path, after query strings are removed. If you choose to get product news or offers by email, we record which lists you joined, when, and where you said so.
+
+On rdyrct.com, a page-view counter we run ourselves (Plausible) counts visits: the page, the site you came from, your browser, device type, and country. It sets no cookie and keeps no IP address. The footer of our homepage shows badges from Fazier, PeerPush, Launchstag and Better Launch that your browser loads from their sites, which tells them your IP address and browser.
 
 ## Why we process it
 
-We process account and organization data to provide the service, send transactional email, and provide click analytics. The session cookie is necessary to sign you in. PostHog runs only with your consent, which you can withdraw at any time from Cookie settings. We ask again after six months. We process technical error reports to keep the service secure and reliable. We check where links point against Google's list of unsafe sites to keep phishing and malware off the service. When you sign up, reset a password, shorten a link from the home page, build a UTM link, or report a link, Cloudflare Turnstile reads signals from your browser and connection to check that a person, not a script, sent the form, to keep automated sign-ups and abuse off the service.
+We process account and organization data to provide the service, send transactional email, and provide click analytics. The session cookie is necessary to sign you in. We count page visits with our own cookieless counter to know which pages people read. PostHog runs only with your consent, which you can withdraw at any time from Cookie settings. We ask again after six months. We process technical error reports to keep the service secure and reliable. We check where links point against Google's list of unsafe sites to keep phishing and malware off the service. When you sign up, reset a password, shorten a link from the home page, build a UTM link, or report a link, Cloudflare Turnstile reads signals from your browser and connection to check that a person, not a script, sent the form, to keep automated sign-ups and abuse off the service. We send product news and offers only to people who asked for them; every such email has a link that unsubscribes you at once, and Settings turns each list on or off.
 
 ## Cookies
 
-rdyrct sets a necessary session cookie. If you accept analytics, PostHog also sets a cookie. We do not use advertising cookies.
+rdyrct sets a necessary session cookie. If you accept analytics, PostHog also sets a cookie. Local storage keeps your banner answer, your theme, the organization you last opened, your account details for a fast reload (cleared on sign-out), your setup progress, and whether the home page already showed you a discount; none of it is sent anywhere. We do not use advertising cookies.
 
 ## Sub-processors
 
-We use Cloudflare for hosting, storage, and the Turnstile check on forms, Resend for transactional email, Polar for billing, PostHog EU for product analytics, Sentry for error monitoring, and Google Web Risk to check links. Google receives the destination address of a link when the link is created or edited, when we check it again each week, and when its traffic jumps, and checks it against Google's list of unsafe sites. It receives nothing about you or the people who click the link.
+We use Cloudflare for hosting, storage, and the Turnstile check on forms, Resend for account email (and product news or offers if you asked for them), Polar for billing, PostHog EU for product analytics, Sentry for error monitoring, and Google for sign-in with Google and Web Risk link checks. Google receives the destination address of a link when the link is created or edited, when we check it again each week, and when its traffic jumps, and checks it against Google's list of unsafe sites. It receives nothing about you or the people who click the link.
 
 ## Retention and rights
 
-We retain account and organization data while your account is active. You can access, correct, export, or erase your data, object to or restrict processing, withdraw consent, or delete your account in Settings. If you are in the EU, you may complain to the Italian data protection authority.
+We retain account and organization data while your account is active, and click analytics for 400 days. You can access, correct, export, or erase your data, object to or restrict processing, withdraw consent, or delete your account in Settings. If you are in the EU, you may complain to the Italian data protection authority.
 
 For help, email [support@mail.rdyrct.com](mailto:support@mail.rdyrct.com).`,
   },
@@ -462,11 +475,11 @@ For help, email [support@mail.rdyrct.com](mailto:support@mail.rdyrct.com).`,
       "The rules for using rdyrct: acceptable use for links and QR codes, account and organization responsibilities, billing via Polar, and the self-host license.",
     markdown: `# Terms of service
 
-These terms govern your use of rdyrct. By creating an account or using the service, you agree to them. Last updated 25 October 2026.
+These terms govern your use of rdyrct. By creating an account or using the service, you agree to them. Last updated 6 November 2026.
 
 ## Acceptance and acceptable use
 
-Use rdyrct only if you agree to these terms. Do not create links that are illegal, malicious, used for phishing, malware distribution, spam, or other abuse, or that imitate another brand to collect payments or credentials. We may pause or disable a link or account that breaks this rule, block a destination host, and suspend the organizations of a banned account. A pause is not a verdict: we tell the owner why and restore the links if we were wrong.
+Use rdyrct only if you agree to these terms. Do not create links that are illegal, malicious, used for phishing, malware distribution, spam, or other abuse, or that imitate another brand to collect payments or credentials. We may pause or disable a link or account that breaks this rule, block a destination host, and suspend the organizations of a banned account, deleting them 90 days later unless we lift the ban. A pause is not a verdict: we tell the owner why and restore the links if we were wrong.
 
 ## Reporting abuse and appeals
 
@@ -481,6 +494,8 @@ You must keep your account secure and are responsible for activity under organiz
 Polar is rdyrct's merchant of record for paid plans. Subscriptions renew until you cancel them, and you can manage them in Billing. rdyrct is MIT licensed and can be self-hosted from the [public repository](https://github.com/baronunread/rdyrct). Hosted-service terms do not apply to a self-hosted installation.
 
 Links keep redirecting however many clicks they get. Each plan records a set number of clicks a month for each organization (5,000 on Free, 50,000 on Hobby, 500,000 on Pro). Past that, the rest of that month's clicks are not recorded for analytics; the links themselves keep working.
+
+Every plan includes one organization; higher limits are available by arrangement. Moving to a smaller plan deletes nothing: what no longer fits becomes read-only, and custom domains over the limit keep working for 30 days. Discount codes apply at checkout, on the terms shown with the code. Polar handles refunds and your right to withdraw under its buyer terms.
 
 ## Service, termination, and law
 

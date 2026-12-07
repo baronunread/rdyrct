@@ -4,6 +4,9 @@ import { env } from "cloudflare:workers";
 import worker from "../../src/worker";
 import { applyTestMigrations, authEnv, freeOwnerCookie, jsonBody } from "./support";
 import type { JsonValue } from "../../src/shared/types";
+import { drizzle } from "drizzle-orm/d1";
+import * as schema from "../../src/worker/db/schema";
+import { applyStorageMessage, syncLinkMsg } from "../../src/worker/storage";
 
 async function postLink(cookie: string, body: JsonValue, testEnv = authEnv()): Promise<Response> {
   const ctx = createExecutionContext();
@@ -74,6 +77,57 @@ describe("PATCH /orgs/:orgId/links/:linkId", () => {
     expect(updated.title).toBe("Updated title");
     expect(updated.destination).toBe("https://example.com/original");
   });
+
+  it("a new destination is where the same short link sends people next", async () => {
+    const cookie = await freeOwnerCookie();
+    const created = await postLink(cookie, { destination: "https://example.com/winter" });
+    const { id, slug } = await jsonBody<{ id: string; slug: string }>(created);
+    const follow = async () => {
+      await applyStorageMessage(authEnv(), drizzle(env.DB, { schema }), syncLinkMsg(slug, null));
+      const ctx = createExecutionContext();
+      const res = await worker.fetch(
+        new Request(`http://localhost/${slug}`, {
+          redirect: "manual",
+          headers: { host: "localhost" },
+        }),
+        authEnv(),
+        ctx,
+      );
+      await waitOnExecutionContext(ctx);
+      return res.headers.get("location");
+    };
+    expect(await follow()).toBe("https://example.com/winter");
+
+    const res = await patchLink(cookie, id, { destination: "https://example.com/sale" });
+    expect(res.status).toBe(200);
+    expect(await follow()).toBe("https://example.com/sale");
+  });
+});
+
+describe("PATCH /orgs/:orgId/links/:linkId: a changed destination goes through the abuse rules", () => {
+  beforeEach(applyTestMigrations);
+  afterEach(reset);
+
+  it.each([
+    ["a blocked host", "https://scam.example/login", "blocked_destination"],
+    ["another shortener", "https://bit.ly/abc", "shortener_destination"],
+    ["our own short link host", `https://${env.SHARED_LINK_HOST}/abc1234`, "own_short_link"],
+  ])("refuses an edit to %s and keeps the old destination", async (_, destination, code) => {
+    await env.DB.prepare(
+      "insert into blocked_hosts (host, reason, created_at) values ('scam.example', '', 0)",
+    ).run();
+    const cookie = await freeOwnerCookie();
+    const created = await postLink(cookie, { destination: "https://example.com/original" });
+    const { id } = await jsonBody<{ id: string }>(created);
+
+    const res = await patchLink(cookie, id, { destination });
+    expect(res.status).toBe(422);
+    expect((await jsonBody<{ code?: string }>(res)).code).toBe(code);
+    const row = await env.DB.prepare("select destination from links where id = ?")
+      .bind(id)
+      .first<{ destination: string }>();
+    expect(row?.destination).toBe("https://example.com/original");
+  });
 });
 
 describe("link quota usage returned by mutations (#100)", () => {
@@ -91,9 +145,7 @@ describe("link quota usage returned by mutations (#100)", () => {
     const patched = await patchLink(cookie, link.id, { title: "Renamed" });
     const updated = await jsonBody<{ quotaUsage: number; quotaUsageAt: number }>(patched);
     expect(updated.quotaUsage).toBe(1);
-    // Each read is a fresh Date.now(), so a later mutation's response never
-    // carries an earlier timestamp: the client uses this to drop a stale,
-    // out-of-order response instead of clobbering a fresher one.
+    // The client uses this to drop a stale, out-of-order response instead of clobbering a fresher one.
     expect(updated.quotaUsageAt).toBeGreaterThanOrEqual(link.quotaUsageAt);
 
     const ctx = createExecutionContext();

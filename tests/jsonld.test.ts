@@ -1,28 +1,12 @@
 /**
- * index.html carries one JSON-LD block, written by hand, and it is the only
- * thing an answer engine reads to learn what this product costs. Two ways it
- * goes wrong silently:
- *
- * A syntax slip makes the whole block unparseable, and nothing in the app
- * notices: the browser ignores the tag, every page still renders, and the
- * loss shows up as an absence somewhere nobody looks. The same goes for a
- * dangling `@id` reference, which parses fine and describes a graph whose
- * halves no longer connect.
- *
- * And the offer mirrors PLAN_PRICES in src/shared/types.ts, so raising a
- * price leaves a stale number quoted here, in the one place built to be
- * quoted back.
+ * index.html carries one hand-written JSON-LD block. A syntax slip or a
+ * dangling `@id` fails silently: the browser ignores the tag and every page
+ * still renders. A node Google holds to stricter rules fails on every page.
  */
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import * as v from "valibot";
-import { PLAN_PRICES } from "../src/shared/types";
 
-/**
- * A node keeps whatever else it declares (`looseObject`), because this suite
- * is about the shape the graph hangs together by, not an inventory of every
- * property schema.org allows on it.
- */
 const Node = v.looseObject({
   "@type": v.string(),
   "@id": v.optional(v.string()),
@@ -33,21 +17,8 @@ const Document = v.object({
   "@graph": v.array(Node),
 });
 
-/** What `publisher` and `isPartOf` hold: a pointer to another node, nothing else. */
 const Reference = v.object({ "@id": v.string() });
 
-const SoftwareApplication = v.looseObject({
-  offers: v.looseObject({
-    lowPrice: v.string(),
-    highPrice: v.string(),
-    priceCurrency: v.string(),
-  }),
-});
-
-/**
- * Parsed, not asserted: an unparseable block or a node missing its `@type`
- * fails here, before any test below reads a property off it.
- */
 function graph() {
   const html = readFileSync("index.html", "utf8");
   const found = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g) ?? [];
@@ -76,16 +47,16 @@ test("every @id a node points at is a node in the same graph", () => {
   }
 });
 
-test("the quoted price is the price this app charges", () => {
-  const app = graph().find((node) => node["@type"] === "SoftwareApplication");
-  expect(app, "the graph should describe the app itself").toBeDefined();
-
-  const { offers } = v.parse(SoftwareApplication, app);
-  // PLAN_PRICES carries the currency symbol for display; schema.org wants the
-  // bare number beside priceCurrency.
-  expect(offers.highPrice).toBe(PLAN_PRICES.pro.replace("$", ""));
-  expect(offers.lowPrice, "the free plan is the bottom of the range").toBe("0");
-  expect(offers.priceCurrency).toBe("USD");
+test("no app or product node goes without the ratings Google requires of it", () => {
+  // Google's rich-result check fails a SoftwareApplication (and subtypes) with
+  // no aggregateRating or review. There are no honest ratings to cite yet.
+  const rated = ["SoftwareApplication", "WebApplication", "MobileApplication", "Product"];
+  for (const node of graph().filter((n) => rated.includes(n["@type"]))) {
+    expect(
+      "aggregateRating" in node || "review" in node,
+      `${node["@type"]} needs aggregateRating or review`,
+    ).toBe(true);
+  }
 });
 
 const FaqPage = v.object({
@@ -100,7 +71,6 @@ const FaqPage = v.object({
   ),
 });
 
-/** Tags stripped, whitespace collapsed: what a reader of the fallback sees. */
 function plain(html: string) {
   return html
     .replace(/<[^>]+>/g, "")
@@ -108,11 +78,7 @@ function plain(html: string) {
     .trim();
 }
 
-/**
- * The crawler fallback in #root carries its FAQ as FAQPage too, and markup
- * that says something the page does not is worse than none. Every question
- * and answer in the block has to be an h3 and the paragraph under it.
- */
+// Markup that says something the page does not is worse than none.
 test("the fallback's FAQPage says what the fallback's FAQ says", () => {
   const html = readFileSync("index.html", "utf8");
   const block = html.match(/<script type="application\/ld\+json" id="faq">([\s\S]*?)<\/script>/);
