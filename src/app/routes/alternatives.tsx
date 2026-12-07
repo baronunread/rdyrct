@@ -18,6 +18,11 @@ import { ArrowRight } from "../ui/icons";
 
 const CHECKED = "November 2026";
 
+const ORG_FAQ: [string, string] = [
+  "How many organizations does each rdyrct plan include?",
+  `${PLAN_LIMITS.pro.orgs}, on Free, Hobby and Pro alike. Only its owner pays, and teammates join it. For several organizations, email us about Enterprise.`,
+];
+
 const RDYRCT_PRICE_LINE = `Free, or ${PLAN_PRICES.hobby} a month with a custom domain`;
 
 const RDYRCT_ROWS = {
@@ -106,10 +111,7 @@ const ALTERNATIVES = {
         "Does rdyrct have an API?",
         "Yes, on every plan, along with an MCP server for AI assistants.",
       ],
-      [
-        "How many organizations does each rdyrct plan include?",
-        `One, on Free, Hobby and Pro alike. Only its owner pays, and teammates join it. For several organizations, email us about Enterprise.`,
-      ],
+      ORG_FAQ,
     ],
     blog: { href: "/blog/migrate-from-bitly", label: "How to migrate from Bitly" },
   },
@@ -230,6 +232,7 @@ const ALTERNATIVES = {
         "Can I try rdyrct before moving?",
         "Yes. The Free plan needs no card, and the QR generator needs no account.",
       ],
+      ORG_FAQ,
     ],
   },
   shortio: {
@@ -281,6 +284,7 @@ const ALTERNATIVES = {
         "Do both let me use my own domain?",
         `Yes. Short.io includes domains on its free plan. rdyrct includes ${PLAN_LIMITS.hobby.domains} from Hobby and ${PLAN_LIMITS.pro.domains} on Pro.`,
       ],
+      ORG_FAQ,
     ],
     // No blog link: /blog/short-io-alternatives redirects back to this page.
   },

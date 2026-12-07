@@ -68,7 +68,7 @@ function Chapter({ id, title, children }: { id: string; title: string; children:
 const CHAPTERS = [
   { id: "api", label: "REST API" },
   { id: "mcp", label: "MCP server" },
-  { id: "domains", label: "Custom domains" },
+  ...(RDYRCT_SITE ? [{ id: "domains", label: "Custom domains" }] : []),
 ];
 
 function ChapterNav({ className, pills }: { className?: string; pills?: boolean }) {
@@ -156,7 +156,7 @@ export function DocsPage() {
           <main className="pb-4">
             <PageHero
               title="Developer docs"
-              intro="The REST API and the MCP server: how to authenticate, and what each one can do. Both are free on every plan. Then how to connect a custom domain."
+              intro="The REST API and the MCP server: how to authenticate, and what each one can do. Both are free on every plan."
             />
 
             <div className="mt-12 flex flex-col gap-10 lg:flex-row lg:items-start lg:gap-12">
@@ -327,37 +327,37 @@ Accept: application/json, text/event-stream`}</CodeBlock>
 }`}</CodeBlock>
                 </Chapter>
 
-                <Chapter id="domains" title="Custom domains">
-                  {RDYRCT_SITE && (
+                {RDYRCT_SITE && (
+                  <Chapter id="domains" title="Custom domains">
                     <p>
                       Custom domains come with the paid plans: {PLAN_LIMITS.hobby.domains} on Hobby,{" "}
                       {PLAN_LIMITS.pro.domains} on Pro. The free plan uses the shared domain.
                     </p>
-                  )}
-                  <ol className="list-decimal pl-5 text-muted">
-                    <li>
-                      An owner or admin adds a hostname you own, such as{" "}
-                      <code className="font-mono">go.yourbrand.com</code>, on the{" "}
-                      <a href="/domains" className="text-accent hover:underline">
-                        Domains
-                      </a>{" "}
-                      page.
-                    </li>
-                    <li>
-                      At the domain's DNS provider, add the CNAME record that page shows. Nothing to
-                      set up in Cloudflare.
-                    </li>
-                    <li>
-                      rdyrct sees the record, usually within minutes, and issues the TLS
-                      certificate. Then links on that domain take any slug you choose.
-                    </li>
-                  </ol>
-                  <p>The same steps through the REST API, with an admin's key:</p>
-                  <CodeBlock>{`POST /api/orgs/:orgId/domains
+                    <ol className="list-decimal pl-5 text-muted">
+                      <li>
+                        An owner or admin adds a hostname you own, such as{" "}
+                        <code className="font-mono">go.yourbrand.com</code>, on the{" "}
+                        <a href="/domains" className="text-accent hover:underline">
+                          Domains
+                        </a>{" "}
+                        page.
+                      </li>
+                      <li>
+                        At the domain's DNS provider, add the CNAME record that page shows. Nothing
+                        to set up in Cloudflare.
+                      </li>
+                      <li>
+                        rdyrct sees the record, usually within minutes, and issues the TLS
+                        certificate. Then links on that domain take any slug you choose.
+                      </li>
+                    </ol>
+                    <p>The same steps through the REST API, with an admin's key:</p>
+                    <CodeBlock>{`POST /api/orgs/:orgId/domains
 {"hostname": "go.yourbrand.com"}
 
 GET /api/orgs/:orgId/domains/:id/records`}</CodeBlock>
-                </Chapter>
+                  </Chapter>
+                )}
               </div>
             </div>
           </main>

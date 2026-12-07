@@ -358,6 +358,8 @@ Each page compares price, custom domains, link limits and analytics history, and
 
 Bitly's first plan with a custom domain is Growth at $29 a month on annual billing. rdyrct includes one from $4 a month. If you need an enterprise contract, Bitly is the safer pick.
 
+Every rdyrct plan includes 1 organization; several is Enterprise.
+
 [Compare in full](/bitly-alternative) or [see rdyrct pricing](/pricing).`,
   },
   "/rebrandly-alternative": {
@@ -367,6 +369,8 @@ Bitly's first plan with a custom domain is Growth at $29 a month on annual billi
     markdown: `# Rebrandly alternative: rdyrct vs Rebrandly
 
 Rebrandly's free plan includes a custom domain and rdyrct's does not. Past the free plans, rdyrct costs less: a custom domain from $4 a month.
+
+Every rdyrct plan includes 1 organization; several is Enterprise.
 
 [Compare in full](/rebrandly-alternative) or [see rdyrct pricing](/pricing).`,
   },
@@ -378,6 +382,8 @@ Rebrandly's free plan includes a custom domain and rdyrct's does not. Past the f
 
 Dub's pricing page lists no free plan, and its plans start at $90 a month. rdyrct includes a custom domain from $4 a month. If you create thousands of links a month, Dub is built for that.
 
+Every rdyrct plan includes 1 organization; several is Enterprise.
+
 [Compare in full](/dub-alternative) or [see rdyrct pricing](/pricing).`,
   },
   "/short-io-alternative": {
@@ -387,6 +393,8 @@ Dub's pricing page lists no free plan, and its plans start at $90 a month. rdyrc
     markdown: `# Short.io alternative: rdyrct vs Short.io
 
 Short.io beats rdyrct on price and free-plan size. rdyrct is the better pick when click analytics must never store an IP address, or when you want to host the code yourself.
+
+Every rdyrct plan includes 1 organization; several is Enterprise.
 
 [Compare in full](/short-io-alternative) or [see rdyrct pricing](/pricing).`,
   },
