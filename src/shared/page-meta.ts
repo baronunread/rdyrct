@@ -1,21 +1,7 @@
-/**
- * What each public page calls itself in a search result and a link preview.
- *
- * Shared because two places need the same strings and must not drift: the
- * Worker writes them into the HTML it serves (src/worker/page-meta.ts), and
- * the SPA re-applies them on client-side navigation, where no new document is
- * fetched and the head would otherwise still describe the page somebody
- * arrived on.
- *
- * The homepage opens with the brand, as Dub, Bitly and Short.io do, then
- * says what it is: "URL shortener" and "QR code generator" are the searches.
- * The tool pages lead with the search itself. None says "free": a free plan
- * is a fact for the page to state, not a title.
- */
+/** Shared so the Worker's HTML and the SPA's client-side navigation never drift. */
 export interface PageMeta {
   title: string;
   description: string;
-  /** A hand-written representation for clients that prefer Markdown. */
   markdown?: string;
 }
 
@@ -45,13 +31,8 @@ export const PRERENDERED_PUBLIC_PATHS = new Set<string>([
   "/report",
 ]);
 
-/**
- * What index.html ships, and therefore what every page that has no entry of
- * its own should read. Kept here rather than left implicit in the HTML: the
- * client hook has to put this back when it leaves a public page, and
- * "restore whatever the document arrived with" is wrong for exactly the
- * visitor who arrived on the public page itself.
- */
+/** The client hook restores this on leaving a public page: "what the document arrived with" is wrong
+ * for a visitor who arrived on the public page itself. */
 export const DEFAULT_PAGE_META: PageMeta = {
   title: "rdyrct - URL shortener and QR code generator",
   description:
@@ -71,7 +52,7 @@ rdyrct is a URL shortener and QR code generator for teams. Create short links on
 
 - Shorten a link without an account, then sign up to manage it.
 - Use a custom domain for links whose slug you choose.
-- Make QR codes with a logo, colours, rounded dots, and PNG or SVG downloads.
+- Make QR codes with a logo, colors, rounded dots, and PNG or SVG downloads.
 - See click country, referrer, device type, and time. rdyrct never stores an IP address.
 
 ## Getting started
@@ -84,12 +65,12 @@ rdyrct is a URL shortener and QR code generator for teams. Create short links on
       "Make a custom QR code for free: your logo, your colors, rounded dots, and a PNG or SVG download. No sign-up, no watermark, and the code is made in your browser.",
     markdown: `# QR code generator
 
-Make a QR code for a link or any text. Add your logo, choose colours and dot styles, then download a PNG or SVG. This QR code generator works in your browser, with no account or watermark.
+Make a QR code for a link or any text. Add your logo, choose colors and dot styles, then download a PNG or SVG. This QR code generator works in your browser, with no account or watermark.
 
 ## How to make a QR code
 
 1. Enter a link or text in the generator.
-2. Choose a dot style and colours, then add an optional logo.
+2. Choose a dot style and colors, then add an optional logo.
 3. Download the finished code as a PNG or SVG.
 
 ## PNG and SVG downloads
@@ -107,7 +88,7 @@ The QR code and optional logo are processed in your browser. rdyrct does not rec
   "/wifi-qr-code": {
     title: "WiFi QR code generator - share your WiFi password, free",
     description:
-      "Make a WiFi QR code that joins your network when a guest scans it: name, password and security, with your logo and colors. Free, no account, made in your browser.",
+      "Make a WiFi QR code that joins your network when a guest scans it: name, password and security, plus your logo. Free, no account, made in your browser.",
     markdown: `# WiFi QR code generator
 
 Make a QR code that joins your WiFi network when a guest points a phone camera at it. Enter the network name, the password and the kind of security (WPA, WEP or none), then download a PNG or SVG. No account, and the password never leaves your browser.
@@ -119,7 +100,7 @@ The code holds a line such as \`WIFI:T:WPA;S:Cafe guests;P:password;;\`, which i
   "/vcard-qr-code": {
     title: "vCard QR code generator - QR code for business cards, free",
     description:
-      "Put your contact details in a vCard QR code for a business card or badge: one scan saves you to a phone's contacts. Free, no account, PNG or SVG, made in your browser.",
+      "Put your contact details in a vCard QR code for a business card or badge: one scan saves you to a phone's contacts. Free, no account, PNG or SVG.",
     markdown: `# vCard QR code generator for business cards
 
 Put your name, phone, email, company and website in a QR code. One scan offers to save you as a contact on iPhone and Android. The code holds a vCard 3.0 and is made in your browser. No account, no watermark, no expiry.
@@ -160,7 +141,7 @@ Sources: [Google, August 1, 2025](https://blog.google/technology/developers/goog
   "/branded-link-shortener": {
     title: "Custom URL shortener - branded short links on your own domain",
     description:
-      "A custom URL shortener for your own domain: branded short links with words you choose, TLS set up for you, QR codes and click analytics. From $4 a month, with a free plan.",
+      "A custom URL shortener for your own domain: branded short links with words you choose, TLS included, QR codes and click analytics. Free plan, paid from $4.",
     markdown: `# Custom URL shortener
 
 Put short links on your own domain, such as go.yourcompany.com/spring, instead of a generic shortener's. People see who sent the link before they tap it.
@@ -249,7 +230,7 @@ rdyrct is an organization-based link shortener and QR code generator that runs e
 - 5 team members
 - 30-day click analytics
 - 50,000 clicks counted a month
-- QR codes with a logo, colours, and dot styles
+- QR codes with a logo, colors, and dot styles
 - 1 custom domain, with any slug you choose
 - 1 organization
 
@@ -261,7 +242,7 @@ rdyrct is an organization-based link shortener and QR code generator that runs e
 - 25 team members
 - 365-day click analytics
 - 500,000 clicks counted a month
-- QR codes with a logo, colours, and dot styles
+- QR codes with a logo, colors, and dot styles
 - 5 custom domains, with any slug you choose
 - 1 organization
 - Direct email support
@@ -291,11 +272,11 @@ rdyrct is MIT licensed. Deploy it to your own Cloudflare account and set your ow
       "How to authenticate against the rdyrct REST API and its hosted MCP server: getting an API key, the endpoints, and the full MCP tool list. Free on every plan.",
     markdown: `# rdyrct developer docs
 
-The REST API answers to a scoped API key. The MCP server answers to OAuth (recommended) or the same key. Both are free on every plan.
+The REST API answers to an API key. The MCP server answers to OAuth (recommended) or the same key. Both are free on every plan.
 
 ## REST API
 
-Every organization route under \`/api/orgs/:orgId\` answers to a key the same way it answers to a signed-in browser: create, read, update and delete links, read click analytics, manage domains and members.
+Every organization route under \`/api/orgs/:orgId\` answers to a key the same way it answers to a signed-in browser: create, read, update and delete links, read click analytics, manage domains and members. A key acts as the account that made it, in every organization that account belongs to, with the role it has in each.
 
 **Getting a key**: while signed in, create one for an organization you own from [API keys](/api-keys), or directly: \`POST /api/orgs/:orgId/api-keys\` with \`{"name": "..."}\`. The response carries the raw key once.
 
@@ -312,7 +293,7 @@ A hosted [MCP](https://modelcontextprotocol.io) endpoint at \`{{MCP_URL}}\`, sta
 
 **OAuth (recommended)**: rdyrct is a full OAuth 2.1 authorization server for this endpoint. Point an MCP client at the URL above and it discovers the flow itself from \`/.well-known/oauth-protected-resource/api/mcp\`, no key to copy or lose. Revoke a connection any time from [API keys](/api-keys)' MCP tab.
 
-**API key**: the same scoped key as the REST API works too, with the same header.
+**API key**: the same key as the REST API works too, with the same header.
 
 Tools: \`create_link\`, \`update_link\`, \`delete_link\`, \`list_links\`, \`get_link_stats\`, \`get_org_stats\`, \`get_plan_usage\`, \`invite_member\`, \`generate_qr_code\`. Every tool but the last takes an optional \`org_id\`, and assumes your sole organization when it is left out.
 
@@ -336,7 +317,7 @@ Accept: application/json, text/event-stream
   "/changelog": {
     title: "rdyrct changelog - what changed in each release",
     description:
-      "What changed in each release of rdyrct, the open-source URL shortener and QR code generator: new features, fixes, and anything an upgrade changes for self-hosters.",
+      "What changed in each release of rdyrct, the open-source URL shortener and QR code generator: new features, fixes, and what an upgrade means for self-hosters.",
     markdown: `# rdyrct changelog
 
 What changed in each release. The full text is [CHANGELOG.md](https://github.com/baronunread/rdyrct/blob/main/CHANGELOG.md) in the repository, and every change is a [merged pull request](https://github.com/baronunread/rdyrct/pulls?q=is%3Apr+is%3Amerged).`,
@@ -370,7 +351,7 @@ Bitly's first plan with a custom domain is Growth at $29 a month on annual billi
   "/rebrandly-alternative": {
     title: "Rebrandly alternative: rdyrct vs Rebrandly pricing, limits",
     description:
-      "rdyrct against Rebrandly: plan prices, custom domains, link and QR limits, and the one thing Rebrandly's free plan gives that ours does not. Start free, no card.",
+      "rdyrct against Rebrandly: plan prices, custom domains, link and QR limits, and the one thing Rebrandly's free plan gives that ours does not. Start free.",
     markdown: `# Rebrandly alternative: rdyrct vs Rebrandly
 
 Rebrandly's free plan includes a custom domain and rdyrct's does not. Past the free plans, rdyrct costs less: a custom domain from $4 a month.
@@ -410,7 +391,7 @@ For a static code with your logo, QR Code Monkey and rdyrct's [QR code generator
   "/flowcode-alternative": {
     title: "Flowcode alternative: rdyrct vs Flowcode pricing and limits",
     description:
-      "rdyrct against Flowcode: what each costs for QR codes, the code and scan limits, and when Flowcode's landing pages and enterprise features are worth it. Start free.",
+      "rdyrct against Flowcode: what each costs for QR codes, code and scan limits, and when Flowcode's landing pages and enterprise features are worth it. Start free.",
     markdown: `# Flowcode alternative: rdyrct vs Flowcode
 
 Flowcode's free plan holds 2 codes, and its first paid plan, Pro Plus, is $25 a month billed annually for 50 codes. rdyrct's free plan holds 30 links, each with a QR code, and a custom domain starts at $4 a month. If you need landing pages, CRM integrations or an enterprise team, Flowcode is built for that.
@@ -468,7 +449,7 @@ We collect your account email address and name, plus the organizations, links, d
 
 If you accept analytics, PostHog records product events tied to your account. It does not autocapture what you type or replay your screen. Until you answer the banner, a few steps on the current page are held in browser memory: accepting sends them, rejecting discards them. Sentry receives technical error reports with the error, browser, and page path, after query strings are removed. If you choose to get product news or offers by email, we record which lists you joined, when, and where you said so.
 
-On rdyrct.com, a page-view counter we run ourselves (Plausible) counts visits: the page, the site you came from, your browser, device type, and country. It sets no cookie and keeps no IP address. The footer of our public pages shows badges from Fazier and PeerPush that your browser loads from their sites, which tells them your IP address and browser.
+On rdyrct.com, a page-view counter we run ourselves (Plausible) counts visits: the page, the site you came from, your browser, device type, and country. It sets no cookie and keeps no IP address. The footer of our homepage shows badges from Fazier, PeerPush, Launchstag and Better Launch that your browser loads from their sites, which tells them your IP address and browser.
 
 ## Why we process it
 

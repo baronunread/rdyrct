@@ -1,25 +1,6 @@
-/**
- * Public abuse reports against a short link.
- *
- * Unauthenticated, so it carries the same defences as the anonymous
- * shortener: Turnstile on its own scope and a per-caller rate limit
- * (the anon-link counter, under a "report:" key so the two never share a
- * count). The answer is the same whether or not the slug exists: a report
- * form that said "no such link" would be a slug probe.
- *
- * A report never suspends anything by itself. Anyone can file one, so a
- * single report could be used to take down a stranger's link. On a free
- * org's link, REPORTERS_TO_WARN different reporters with open reports put
- * the warning page in front instead (#344): one stranger alone cannot. The
- * link keeps working, one click later, until an admin dismisses the reports
- * or the daily sweep finds the warning older than REPORT_WARNING_TTL_MS. On a
- * paid org's link it only goes into the admin queue and the link stays as it
- * is: a paying customer went through billing, and one anonymous report must
- * not put an interstitial in front of their link (decided on #390). With no
- * billing (a self-hosted copy) every org is unlimited, so no report warns.
- * A link with REPORTS_TO_FLAG open reports also flags its org for review,
- * and a human decides.
- */
+// Unauthenticated, so the answer is the same whether or not the slug exists: a form
+// saying "no such link" would be a slug probe. A report never suspends by itself.
+// Free orgs' links warn after REPORTERS_TO_WARN reporters (#344); paid ones only reach the admin queue (#390).
 import { Hono } from "hono";
 import * as v from "valibot";
 import { HTTPException } from "hono/http-exception";
@@ -35,6 +16,7 @@ import {
   lt,
   max,
   notExists,
+  or,
 } from "drizzle-orm";
 import { TURNSTILE_FAILED_CODE, REPORT_REASONS, type JsonValue } from "@/shared/types";
 import * as schema from "../db/schema";
@@ -46,45 +28,45 @@ import { optionalText, parseBody } from "../schemas";
 import { keyedDigest, publicClientKey, rateLimitAllows } from "../rate-limit";
 import { captureAlert } from "../sentry";
 import { notifyAdmin } from "../abuse";
-import { clearLinkWarning, WARN_REASON, warnLink } from "../link-warning";
+import { clearLinkWarning, WARN_REASON, warnAnonLink, warnLink } from "../link-warning";
 import { orgPlan } from "../plan";
 import { uid } from "../util";
 
-/** Open reports on one link before its org is flagged for review. */
 export const REPORTS_TO_FLAG = 3;
 
-/** Different reporters with open reports on a free org's link before it
- * gets the warning page. Two: one stranger cannot do it alone, and a real
- * scam, which is reported once and then clicked a thousand times, still gets
- * its warning from the second person it fools. */
+/** Two: one stranger cannot do it alone, and a scam reported once then clicked a thousand times still warns. */
 export const REPORTERS_TO_WARN = 2;
 
-/** How long a warning set by reports lasts before the daily sweep lifts it,
- * and how far back the reporters that set it are counted. An admin who wants
- * it to stay makes it their own (adoptWarning). */
+/** An admin who wants a warning to stay makes it their own (adoptWarning). */
 export const REPORT_WARNING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Warn a free org's link once enough different reporters have recent open
- * reports on it. */
-async function warnIfReportedEnough(env: Env, db: DB, linkId: string) {
+type ReportTarget = typeof schema.linkReports.linkId | typeof schema.linkReports.anonLinkId;
+
+async function reportedEnough(db: DB, column: ReportTarget, id: string) {
   const [{ reporters }] = await db
     .select({ reporters: countDistinct(schema.linkReports.reporterKey) })
     .from(schema.linkReports)
     .where(
       and(
-        eq(schema.linkReports.linkId, linkId),
+        eq(column, id),
         eq(schema.linkReports.status, "open"),
         gt(schema.linkReports.createdAt, Date.now() - REPORT_WARNING_TTL_MS),
       ),
     );
-  if (reporters < REPORTERS_TO_WARN) return false;
+  return reporters >= REPORTERS_TO_WARN;
+}
+
+async function warnIfReportedEnough(env: Env, db: DB, linkId: string) {
+  if (!(await reportedEnough(db, schema.linkReports.linkId, linkId))) return false;
   await warnLink(env, db, linkId, WARN_REASON.report);
   return true;
 }
 
-/** Daily: lift warnings that reports set more than REPORT_WARNING_TTL_MS ago,
- * so a warning nobody acted on does not stay for good. The reports stay open
- * for the admin; an admin's own warning is never touched. */
+const matchedReport = or(
+  isNotNull(schema.linkReports.linkId),
+  isNotNull(schema.linkReports.anonLinkId),
+);
+
 export async function sweepStaleReportWarnings(env: Env): Promise<number> {
   const db = drizzle(env.DB, { schema });
   const stale = await db
@@ -98,8 +80,8 @@ export async function sweepStaleReportWarnings(env: Env): Promise<number> {
     )
     .limit(500);
   let lifted = 0;
-  // One link at a time on purpose: each clear writes D1 and KV, and up to 500
-  // at once would put that many subrequests in flight in one cron run.
+  // One link at a time: each clear writes D1 and KV, and 500 at once would put
+  // that many subrequests in flight in one cron run.
   // react-doctor-disable-next-line react-doctor/async-await-in-loop
   for (const { id } of stale) if (await clearLinkWarning(env, db, id, WARN_REASON.report)) lifted++;
   return lifted;
@@ -113,10 +95,6 @@ const reportBodySchema = v.object({
   turnstileToken: optionalText,
 });
 
-/**
- * The slug, and the host when the reporter pasted a full URL. A bare slug
- * means the shared host. Null when nothing usable is in there.
- */
 export function parseReportedLink(raw: string): { slug: string; host: string | null } | null {
   const input = raw.trim();
   if (!input.includes("/") && !input.includes(".")) return { slug: input, host: null };
@@ -129,10 +107,10 @@ export function parseReportedLink(raw: string): { slug: string; host: string | n
   }
 }
 
-/** The link a reported address points at, or null. */
+// A slug is never both: the shortener checks link_addresses first, and a claim deletes the anonymous row.
 async function findReportedLink(env: Env, db: DB, raw: string) {
   const parsed = parseReportedLink(raw);
-  if (!parsed) return { slug: raw.slice(0, 100), link: null };
+  if (!parsed) return { slug: raw.slice(0, 100), link: null, anon: null };
   // Both hosts serve shared-domain slugs: the root /:slug route answers on
   // the app host even when a separate short host is set. `host` keeps a port.
   const sharedHosts = [env.SHARED_LINK_HOST, env.APP_HOST].map((h) => h?.toLowerCase());
@@ -151,20 +129,19 @@ async function findReportedLink(env: Env, db: DB, raw: string) {
           : eq(schema.domains.hostname, parsed.host!),
       ),
     );
-  return { slug: parsed.slug, link: rows[0] ?? null };
+  if (rows[0] || !onShared) return { slug: parsed.slug, link: rows[0] ?? null, anon: null };
+  const [anon] = await db
+    .select({ id: schema.anonLinks.id })
+    .from(schema.anonLinks)
+    .where(and(eq(schema.anonLinks.slug, parsed.slug), gt(schema.anonLinks.expiresAt, Date.now())));
+  return { slug: parsed.slug, link: null, anon: anon ?? null };
 }
 
-/** At most one report mail to the admin in this long. Anyone can file a
- * report, so a mail per report would let anyone send the admin a thousand. */
+/** Anyone can file a report, so a mail per report would let anyone flood the admin. */
 export const REPORT_NOTICE_WINDOW_MS = 60 * 60 * 1000;
 
-/**
- * Mail the admin about `reportId` and whatever else came in since the last
- * mail, unless a mail already went out this window. The claim is one UPDATE
- * that only succeeds when no report carries a recent notified_at, so two
- * reports at once cannot both send. A report that loses waits for
- * sweepReportNotices.
- */
+// The claim is one UPDATE that succeeds only when no report has a recent notified_at,
+// so two reports at once cannot both send.
 async function noticeReport(env: Env, db: DB, reportId: string, path: string) {
   if (!env.SUPERADMIN_EMAIL) return false;
   const now = Date.now();
@@ -192,7 +169,7 @@ async function noticeReport(env: Env, db: DB, reportId: string, path: string) {
     .from(schema.linkReports)
     .where(
       and(
-        isNotNull(schema.linkReports.linkId),
+        matchedReport,
         eq(schema.linkReports.status, "open"),
         gt(schema.linkReports.createdAt, last ?? 0),
       ),
@@ -209,8 +186,6 @@ async function noticeReport(env: Env, db: DB, reportId: string, path: string) {
   return true;
 }
 
-/** Every 10 minutes: once the window has passed, mail the admin about
- * reports that came in while it was closed, so a report never goes untold. */
 export async function sweepReportNotices(env: Env): Promise<boolean> {
   const db = drizzle(env.DB, { schema });
   const [{ last }] = await db
@@ -221,7 +196,7 @@ export async function sweepReportNotices(env: Env): Promise<boolean> {
     .from(schema.linkReports)
     .where(
       and(
-        isNotNull(schema.linkReports.linkId),
+        matchedReport,
         eq(schema.linkReports.status, "open"),
         isNull(schema.linkReports.notifiedAt),
         gt(schema.linkReports.createdAt, last ?? 0),
@@ -233,21 +208,24 @@ export async function sweepReportNotices(env: Env): Promise<boolean> {
   return noticeReport(env, db, pending.id, "/admin/links");
 }
 
-/** Flag the link's org for review once enough open reports name the link.
- * Never suspends: anyone can file a report. */
+async function openReportsOn(db: DB, column: ReportTarget, id: string): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: count() })
+    .from(schema.linkReports)
+    .where(and(eq(column, id), eq(schema.linkReports.status, "open")));
+  return n;
+}
+
+/** Never suspends: anyone can file a report. */
 async function flagOrgIfReported(
   env: Env,
   db: DB,
   link: { linkId: string; orgId: string },
   reportId: string,
 ) {
-  const [{ n }] = await db
-    .select({ n: count() })
-    .from(schema.linkReports)
-    .where(and(eq(schema.linkReports.linkId, link.linkId), eq(schema.linkReports.status, "open")));
-  // The first report on a link is worth a mail on its own at this volume: a
-  // real scam is reported once and then clicked a thousand times. Bounded to
-  // one mail a window; the rest go out together after it.
+  const n = await openReportsOn(db, schema.linkReports.linkId, link.linkId);
+  // A real scam is reported once and then clicked a thousand times. Bounded to one
+  // mail a window; the rest go out together after it.
   if (n === 1)
     await noticeReport(env, db, reportId, `/admin/links?org=${encodeURIComponent(link.orgId)}`);
   if (n < REPORTS_TO_FLAG) return;
@@ -268,7 +246,7 @@ reportRoutes.post("/", async (c) => {
   log.set({ route: "/api/reports" });
   const key = await publicClientKey(c.req.raw, c.env.BETTER_AUTH_SECRET);
   if (
-    !(await rateLimitAllows(c.env.RL_ANON_LINK, `report:${key}`, {
+    !(await rateLimitAllows(c.env, "anon_link", `report:${key}`, {
       group: "anon_link",
       method: "POST",
     }))
@@ -283,31 +261,73 @@ reportRoutes.post("/", async (c) => {
     });
 
   const db = drizzle(c.env.DB, { schema });
-  const { slug, link } = await findReportedLink(c.env, db, body.link);
-  const reportId = uid();
+  const found = await findReportedLink(c.env, db, body.link);
+  const reportId = await storeReport(c.env, db, found, body, key);
+
+  const outcome = await actOnReport(c.env, db, found, reportId);
+  if (outcome) log.set({ report: outcome });
+
+  return c.json({ ok: true }, 201);
+});
+
+type ReportBody = v.InferOutput<typeof reportBodySchema>;
+
+async function storeReport(
+  env: Env,
+  db: DB,
+  found: Awaited<ReturnType<typeof findReportedLink>>,
+  body: ReportBody,
+  clientKey: string,
+) {
+  const { slug, link, anon } = found;
+  const reportedId = link?.linkId ?? anon?.id;
+  const id = uid();
   await db.insert(schema.linkReports).values({
-    id: reportId,
+    id,
     slug,
     linkId: link?.linkId ?? null,
     orgId: link?.orgId ?? null,
+    anonLinkId: anon?.id ?? null,
     reason: body.reason,
     note: body.note.trim(),
     contact: body.contact.trim(),
     createdAt: Date.now(),
     // Per link, so the value cannot follow a reporter from one link to the next.
-    reporterKey: link
-      ? await keyedDigest(c.env.BETTER_AUTH_SECRET, `report:${link.linkId}:${key}`)
+    reporterKey: reportedId
+      ? await keyedDigest(env.BETTER_AUTH_SECRET, `report:${reportedId}:${clientKey}`)
       : null,
   });
+  return id;
+}
 
-  if (link) {
-    // The plan is the owner's, as everywhere (plan.ts's orgPlan).
-    const { plan } = await orgPlan(db, link.orgId);
-    const warned = plan === "free" && (await warnIfReportedEnough(c.env, db, link.linkId));
-    log.set({ report: { plan, warned } });
-    await flagOrgIfReported(c.env, db, link, reportId);
-  }
+async function actOnReport(
+  env: Env,
+  db: DB,
+  found: Awaited<ReturnType<typeof findReportedLink>>,
+  reportId: string,
+) {
+  if (found.link) return actOnLinkReport(env, db, found.link, reportId);
+  if (found.anon) return actOnAnonReport(env, db, found.anon.id, reportId);
+  return null;
+}
 
-  // The same answer for a real link and a made-up one.
-  return c.json({ ok: true }, 201);
-});
+async function actOnLinkReport(
+  env: Env,
+  db: DB,
+  link: { linkId: string; orgId: string },
+  reportId: string,
+): Promise<{ plan: string; warned: boolean }> {
+  const { plan } = await orgPlan(db, link.orgId);
+  const warned = plan === "free" && (await warnIfReportedEnough(env, db, link.linkId));
+  await flagOrgIfReported(env, db, link, reportId);
+  return { plan, warned };
+}
+
+async function actOnAnonReport(env: Env, db: DB, anonId: string, reportId: string) {
+  const warned =
+    (await reportedEnough(db, schema.linkReports.anonLinkId, anonId)) &&
+    (await warnAnonLink(env, db, anonId));
+  if ((await openReportsOn(db, schema.linkReports.anonLinkId, anonId)) === 1)
+    await noticeReport(env, db, reportId, "/admin/links");
+  return { plan: "anonymous", warned };
+}

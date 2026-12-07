@@ -4,12 +4,51 @@ import { env } from "cloudflare:workers";
 import worker from "../../src/worker";
 import { applyTestMigrations, authEnv, freeOwnerCookie, jsonBody } from "./support";
 import type { ApiKeyDTO, JsonValue } from "../../src/shared/types";
+import type { Env } from "../../src/worker/env";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";
   id: number;
   method: string;
-  params?: { name: string; arguments: Record<string, JsonValue> };
+  params?: { name: string; arguments: Record<string, JsonValue> } | Record<string, JsonValue>;
+}
+
+interface InitializeResponse {
+  result: {
+    serverInfo: {
+      name: string;
+      version: string;
+      title?: string;
+      description?: string;
+      websiteUrl?: string;
+      icons: { src: string; mimeType?: string; sizes?: string[] }[];
+    };
+    capabilities: Record<string, JsonValue>;
+    instructions?: string;
+  };
+}
+
+interface ToolsListResponse {
+  result: {
+    tools: {
+      name: string;
+      title?: string;
+      description?: string;
+      inputSchema: {
+        properties?: Record<
+          string,
+          { description?: string; default?: string; minimum?: number; maximum?: number }
+        >;
+      };
+      outputSchema?: JsonValue;
+      annotations: {
+        readOnlyHint?: boolean;
+        destructiveHint?: boolean;
+        idempotentHint?: boolean;
+        openWorldHint?: boolean;
+      };
+    }[];
+  };
 }
 
 interface JsonRpcResponse {
@@ -49,7 +88,11 @@ async function revokeKey(cookie: string, keyId: string): Promise<void> {
   await waitOnExecutionContext(ctx);
 }
 
-async function callMcp(authorization: string | undefined, body: JsonRpcRequest): Promise<Response> {
+async function callMcp(
+  authorization: string | undefined,
+  body: JsonRpcRequest,
+  testEnv: Env = authEnv(),
+): Promise<Response> {
   const ctx = createExecutionContext();
   const headers = new Headers({
     accept: "application/json, text/event-stream",
@@ -62,12 +105,23 @@ async function callMcp(authorization: string | undefined, body: JsonRpcRequest):
       headers,
       body: JSON.stringify(body),
     }),
-    authEnv(),
+    testEnv,
     ctx,
   );
   await waitOnExecutionContext(ctx);
   return res;
 }
+
+const INITIALIZE: JsonRpcRequest = {
+  jsonrpc: "2.0",
+  id: 1,
+  method: "initialize",
+  params: {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "test", version: "1" },
+  },
+};
 
 function toolCall(name: string, args: Record<string, JsonValue>): JsonRpcRequest {
   return { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
@@ -104,6 +158,90 @@ describe("remote MCP server (#139)", () => {
     );
   });
 
+  it("introduces itself in the handshake, with its URLs on this deployment's own host", async () => {
+    const cookie = await freeOwnerCookie();
+    const { key } = await mintKey(cookie);
+    const res = await callMcp(`Bearer ${key}`, INITIALIZE);
+    expect(res.status).toBe(200);
+    const { result } = await jsonBody<InitializeResponse>(res);
+    const appUrl = authEnv().APP_URL;
+    expect(result.serverInfo).toMatchObject({
+      name: "rdyrct",
+      version: "1.0.0",
+      title: "rdyrct",
+      websiteUrl: appUrl,
+    });
+    expect(result.serverInfo.description).toBeTruthy();
+    // The PNG is 512x512 and the SVG's viewBox is 512: directories read
+    // these to pick an icon, so the whole entry is checked, not just src.
+    expect(result.serverInfo.icons).toEqual([
+      { src: `${appUrl}/connector-icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] },
+      { src: `${appUrl}/connector-icon.png`, mimeType: "image/png", sizes: ["512x512"] },
+    ]);
+    expect(result.capabilities).toEqual({ tools: {} });
+    expect(result.instructions).toContain("org_id");
+    expect(result.instructions).toContain("slug");
+  });
+
+  it("points a self-hosted copy at its own address, never rdyrct.com", async () => {
+    const cookie = await freeOwnerCookie();
+    const { key } = await mintKey(cookie);
+    const res = await callMcp(`Bearer ${key}`, INITIALIZE, {
+      ...authEnv(),
+      APP_URL: "https://links.example.org",
+    });
+    const { result } = await jsonBody<InitializeResponse>(res);
+    expect(result.serverInfo.websiteUrl).toBe("https://links.example.org");
+    expect(result.serverInfo.icons.map((i) => i.src)).toEqual([
+      "https://links.example.org/connector-icon.svg",
+      "https://links.example.org/connector-icon.png",
+    ]);
+  });
+
+  it("gives every tool a title, all four hints and a described input", async () => {
+    const cookie = await freeOwnerCookie();
+    const { key } = await mintKey(cookie);
+    const res = await callMcp(`Bearer ${key}`, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+    const { result } = await jsonBody<ToolsListResponse>(res);
+    const tools = new Map(result.tools.map((t) => [t.name, t]));
+    for (const tool of tools.values()) {
+      expect(tool.title, tool.name).toBeTruthy();
+      expect(tool.description, tool.name).toBeTruthy();
+      for (const [prop, spec] of Object.entries(tool.inputSchema.properties ?? {}))
+        expect(spec.description, `${tool.name}.${prop}`).toBeTruthy();
+      // No tool returns structuredContent, so none claims an output schema.
+      expect(tool.outputSchema, tool.name).toBeUndefined();
+    }
+    const hints = Object.fromEntries(
+      [...tools].map(([name, t]) => [
+        name,
+        [
+          t.annotations.readOnlyHint,
+          t.annotations.destructiveHint,
+          t.annotations.idempotentHint,
+          t.annotations.openWorldHint,
+        ],
+      ]),
+    );
+    // [readOnly, destructive, idempotent, openWorld]
+    expect(hints).toEqual({
+      create_link: [false, false, false, false],
+      update_link: [false, true, true, false],
+      delete_link: [false, true, false, false],
+      list_links: [true, false, true, false],
+      get_link_stats: [true, false, true, false],
+      get_org_stats: [true, false, true, false],
+      get_plan_usage: [true, false, true, false],
+      invite_member: [false, false, false, true],
+      generate_qr_code: [true, false, true, false],
+    });
+    expect(tools.get("invite_member")!.inputSchema.properties!.role!.default).toBe("member");
+    expect(tools.get("get_org_stats")!.inputSchema.properties!.days).toMatchObject({
+      minimum: 1,
+      maximum: 365,
+    });
+  });
+
   it('create_link makes a real link, matching "shorten this link for me"', async () => {
     const cookie = await freeOwnerCookie();
     const { key } = await mintKey(cookie);
@@ -117,11 +255,24 @@ describe("remote MCP server (#139)", () => {
     const dto = JSON.parse(body.result!.content![0]!.text!);
     expect(dto.destination).toBe("https://example.com/promo");
 
-    // The org's sole organization is assumed with no org_id given.
     const list = await callMcp(`Bearer ${key}`, toolCall("list_links", {}));
     const listBody = await jsonBody<JsonRpcResponse>(list);
     const links = JSON.parse(listBody.result!.content![0]!.text!);
     expect(links).toHaveLength(1);
+  });
+
+  it("a refused destination reaches the agent with its reason, not just a status", async () => {
+    const cookie = await freeOwnerCookie();
+    const { key } = await mintKey(cookie);
+    const res = await callMcp(
+      `Bearer ${key}`,
+      toolCall("create_link", { destination: "https://bit.ly/3xExamplE" }),
+    );
+    const body = await jsonBody<JsonRpcResponse>(res);
+    expect(body.result?.isError).toBe(true);
+    const text = body.result!.content![0]!.text!;
+    expect(text).toMatch(/shortener/i);
+    expect(text).not.toMatch(/Request failed with status/);
   });
 
   it("get_plan_usage answers the free plan's cap without a round trip through the API", async () => {
@@ -142,7 +293,6 @@ describe("remote MCP server (#139)", () => {
     );
     const body = await jsonBody<JsonRpcResponse>(res);
     expect(body.result?.content?.[0]?.type).toBe("image");
-    // The PNG options are tuned for speed (see QR_PNG_OPTS); still a PNG.
     expect(atob(body.result?.content?.[0]?.data ?? "").slice(1, 4)).toBe("PNG");
   });
 
@@ -158,9 +308,8 @@ describe("remote MCP server (#139)", () => {
     expect(after.status).toBe(401);
   });
 
-  // Security-audit regressions: an oversized body or an unbounded QR url both
-  // reach generate_qr_code with no org-membership check gating them, so these
-  // are its only cost controls (see docs/mcp-server.md history / #139 audit).
+  // generate_qr_code has no org-membership check, so the body and url caps
+  // are its only cost controls (#139 audit).
   it("413s an oversized JSON-RPC body instead of buffering it", async () => {
     const cookie = await freeOwnerCookie();
     const { key } = await mintKey(cookie);
@@ -185,9 +334,6 @@ describe("remote MCP server (#139)", () => {
   it("a tool error thrown after an await (not a bad argument) still comes back clean", async () => {
     const cookie = await freeOwnerCookie();
     const { key } = await mintKey(cookie);
-    // resolveOrg's membership check runs an awaited DB query before it
-    // throws, unlike the argument-validation errors above: a different
-    // shape of error path through the same handler.
     const res = await callMcp(
       `Bearer ${key}`,
       toolCall("get_link_stats", { slug: "sale", org_id: "not-my-org" }),
@@ -198,10 +344,8 @@ describe("remote MCP server (#139)", () => {
     expect(body.result?.content?.[0]?.text).toContain("not a member");
   });
 
-  // get_link_stats/get_org_stats used to return the dashboard's own DTO
-  // unfiltered: a year of daily series, deltas, rangeDays, and (for the org
-  // one) an hourSeries, heatmap and UTM breakdowns nobody asked for. Locks
-  // in that the trim stays a trim, not just that the promised fields exist.
+  // The stats tools once returned the dashboard's whole DTO. Lock in that the
+  // trim stays a trim, not just that the promised fields exist.
   it("get_link_stats and get_org_stats answer only what their descriptions promise", async () => {
     const cookie = await freeOwnerCookie();
     const { key } = await mintKey(cookie);
@@ -211,7 +355,6 @@ describe("remote MCP server (#139)", () => {
     );
     const createdBody = await jsonBody<JsonRpcResponse>(created);
     const { slug, url } = JSON.parse(createdBody.result!.content![0]!.text!);
-    // The client gets the address to hand out, rather than guessing a host.
     expect(url).toBe(`https://${env.SHARED_LINK_HOST}/${slug}`);
 
     const linkRes = await callMcp(`Bearer ${key}`, toolCall("get_link_stats", { slug }));

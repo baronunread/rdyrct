@@ -44,7 +44,9 @@ describe("email invites when a send fails", () => {
     );
     expect(status).toBe(201);
     expect(body.failed).toEqual(["down@example.com"]);
-    expect(body.invites.map((i) => i.email).sort()).toEqual(["down@example.com", "ok@example.com"]);
+    expect(
+      body.invites.map((i) => i.email).sort((x, y) => (x ?? "").localeCompare(y ?? "")),
+    ).toEqual(["down@example.com", "ok@example.com"]);
     expect(sent.map((m) => m.to)).toEqual(["ok@example.com"]);
   });
 
@@ -60,7 +62,6 @@ describe("email invites when a send fails", () => {
   });
 
   it("a retry takes no extra seat", async () => {
-    // Free allows 3 members: the owner plus two open invites fill it.
     await invite(["a@example.com", "b@example.com"], ["b@example.com"]);
     const { status } = await invite(["b@example.com"]);
     expect(status).toBe(201);
@@ -106,7 +107,7 @@ describe("the per-recipient email budget (#15)", () => {
       mailed += sent.length;
       refused += body.failed.length;
     }
-    // RL_EMAIL_RECIPIENT allows 4 a minute, the same budget /api/auth/* spends.
+    // The email_recipient limit allows 4 a minute, the same budget /api/auth/* spends.
     expect(mailed).toBeLessThanOrEqual(4);
     expect(mailed).toBeGreaterThan(0);
     expect(refused).toBe(12 - mailed);
