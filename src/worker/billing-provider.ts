@@ -97,7 +97,7 @@ export function polarRefusal(cause: unknown): string | null {
 // Imported on first use: the SDK is 130 KB that every cold start would otherwise parse.
 export const polarFor = async (env: Env): Promise<BillingProvider> => {
   if (env.BILLING) return env.BILLING;
-  const { createPolar } = await import("@polar-sh/sdk/2026-04");
+  const { createPolar } = await import("@polar-sh/sdk/2026-10");
   const polar = createPolar({
     // Unset only when billing is off, and the routes answer 404 first.
     accessToken: env.POLAR_ACCESS_TOKEN ?? "",
