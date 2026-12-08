@@ -195,16 +195,14 @@ function DangerMenuItems({
   isSelf: boolean;
   onConfirm: (kind: UserAction) => void;
 }) {
-  if (isSelf) return null;
+  if (isSelf || user.isAdmin) return null;
   return (
     <>
       <MenuSeparator />
-      {!user.isAdmin && (
-        <MenuItem className="text-danger" onClick={() => onConfirm(user.banned ? "unban" : "ban")}>
-          <Ban size={14} />
-          {user.banned ? "Unban user" : "Ban user"}
-        </MenuItem>
-      )}
+      <MenuItem className="text-danger" onClick={() => onConfirm(user.banned ? "unban" : "ban")}>
+        <Ban size={14} />
+        {user.banned ? "Unban user" : "Ban user"}
+      </MenuItem>
       <MenuItem className="text-danger" onClick={() => onConfirm("delete")}>
         <Trash2 size={14} /> Delete user
       </MenuItem>
