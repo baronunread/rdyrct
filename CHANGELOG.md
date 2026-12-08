@@ -1,6 +1,39 @@
 # Changelog
 
-## 1.2.0
+## Since 1.2.0 (2026-12-07)
+
+Self-hosted copies get these in the next release.
+
+### Links
+
+- **A short link on the shared domain is never reused.** Deleting a link no
+  longer frees its slug, so nobody can take over a dead link that old posts
+  and printed QR codes still point at. Links made without an account are the
+  exception: they expire after 24 hours, slug included.
+- A custom domain locked after a downgrade keeps its links editable, and
+  fixing the overage by hand (removing the extra domain, a member or links)
+  lifts the locks.
+- Reports about links made without an account now reach an admin, and a
+  custom domain's root redirect gets the same destination checks as a link.
+- A failed request shows an error, instead of signing you out or showing an
+  empty org.
+
+### Tools and pages
+
+- **The UTM builder tags many links at once** (up to 500) and saves
+  templates in your browser.
+- A Flowcode comparison page, at `/flowcode-alternative`.
+- The pricing and comparison pages say that every plan includes 1
+  organization, and `/branded-link-shortener` and the docs open with the
+  custom domain steps.
+
+### API and MCP
+
+- The MCP server describes itself and each tool the way connector
+  directories ask, and `create_link` and `update_link` say when a
+  destination can be refused or held for review.
+
+## 1.2.0 (2026-11-09)
 
 A new app on every screen, a setup flow that gets a new account to its first
 link, domain and team, and email that only goes to people who said yes. Banned
@@ -88,7 +121,7 @@ Fixes from a review before launch:
 - If you merge this release's `wrangler.jsonc` into yours, delete
   `NEWSLETTER_FROM`, `NEWSLETTER_REPLY_TO` and `POSTAL_ADDRESS`: they are rdyrct.com's.
 
-## 1.1.0
+## 1.1.0 (2026-10-23)
 
 Bring your links from Bitly, Short.io, Rebrandly or Dub with their short URLs
 unchanged. Your own copy now takes one command or one button, and API calls
@@ -171,7 +204,7 @@ take about half as long.
   next to client ID metadata documents.
 - Unknown paths answer 404 instead of the app's page.
 
-## 1.0.0
+## 1.0.0 (2026-10-09)
 
 First stable release. rdyrct now runs on your own Cloudflare account with
 only two secrets.

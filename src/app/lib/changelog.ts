@@ -2,6 +2,10 @@
 // Only the shapes that file uses are understood.
 export interface Release {
   version: string;
+  /** YYYY-MM-DD from a heading like `## 1.2.0 (2026-11-09)`. */
+  date?: string;
+  /** The "Since x.y.z" section: live on rdyrct.com, not yet a release. */
+  unreleased: boolean;
   intro: string[];
   sections: { title: string; items: string[] }[];
 }
@@ -45,7 +49,7 @@ export function parseChangelog(markdown: string): Release[] {
   for (const { kind, text } of lines(markdown)) {
     if (kind === "release") {
       endParagraph();
-      release = { version: text, intro: [], sections: [] };
+      release = { ...releaseHeading(text), intro: [], sections: [] };
       section = undefined;
       releases.push(release);
     } else if (!release || kind === "title") continue;
@@ -60,6 +64,21 @@ export function parseChangelog(markdown: string): Release[] {
   }
   endParagraph();
   return releases;
+}
+
+function releaseHeading(text: string): Pick<Release, "version" | "date" | "unreleased"> {
+  const dated = /^(.+?) \((\d{4}-\d{2}-\d{2})\)$/.exec(text);
+  const version = dated?.[1] ?? text;
+  return { version, date: dated?.[2], unreleased: version.startsWith("Since ") };
+}
+
+export function formatReleaseDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 function* lines(markdown: string) {

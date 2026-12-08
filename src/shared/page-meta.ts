@@ -332,7 +332,23 @@ Through the REST API: \`POST /api/orgs/:orgId/domains\` with \`{"hostname": "go.
       "What changed in each release of rdyrct, the open-source URL shortener and QR code generator: new features, fixes, and what an upgrade means for self-hosters.",
     markdown: `# rdyrct changelog
 
-What changed in each release. The full text is [CHANGELOG.md](https://github.com/baronunread/rdyrct/blob/main/CHANGELOG.md) in the repository, and every change is a [merged pull request](https://github.com/baronunread/rdyrct/pulls?q=is%3Apr+is%3Amerged).`,
+What changed in each release. Work started in July 2026, and 1.0.0 shipped on 9 October 2026. The full text is [CHANGELOG.md](https://github.com/baronunread/rdyrct/blob/main/CHANGELOG.md) in the repository, and every change is a [merged pull request](https://github.com/baronunread/rdyrct/pulls?q=is%3Apr+is%3Amerged).
+
+## Since 1.2.0 (2026-12-07)
+
+Live on rdyrct.com. Short links on the shared domain are never reused, the UTM builder tags many links at once, a Flowcode comparison page, and fuller MCP tool descriptions.
+
+## 1.2.0 (2026-11-09)
+
+A new app on every screen, a setup flow that gets a new account to its first link, domain and team, and email that only goes to people who said yes. Each plan counts a set number of clicks a month while its links keep redirecting.
+
+## 1.1.0 (2026-10-23)
+
+Bring your links from Bitly, Short.io, Rebrandly or Dub with their short URLs unchanged. Your own copy now takes one command or one button, and API calls take about half as long.
+
+## 1.0.0 (2026-10-09)
+
+First stable release. rdyrct now runs on your own Cloudflare account with only two secrets.`,
   },
   "/compare": {
     title: "Compare rdyrct with Bitly, Rebrandly, Dub, Short.io and TinyURL",

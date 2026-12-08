@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { inlinePieces, parseChangelog } from "../src/app/lib/changelog";
+import { formatReleaseDate, inlinePieces, parseChangelog } from "../src/app/lib/changelog";
+import { PUBLIC_PAGE_META } from "../src/shared/page-meta";
 
 const SAMPLE = `# Changelog
 
@@ -44,11 +45,39 @@ describe("parseChangelog", () => {
     expect(releases[1]?.sections).toEqual([{ title: "", items: ["A bullet with no section."] }]);
   });
 
-  test("reads the real file, newest entry first and matching package.json", async () => {
+  test("reads the real file: newest release matches package.json, every entry dated", async () => {
     const real = parseChangelog(await Bun.file("CHANGELOG.md").text());
     const { version } = await Bun.file("package.json").json();
-    expect(real[0]?.version).toBe(version);
-    expect(real[0]?.sections.length).toBeGreaterThan(0);
+    const released = real.filter((r) => !r.unreleased);
+    expect(released[0]?.version).toBe(version);
+    expect(released[0]?.sections.length).toBeGreaterThan(0);
+    expect(real.every((r) => r.date)).toBe(true);
+    if (real[0]?.unreleased) expect(real[0].version).toBe(`Since ${version}`);
+  });
+
+  test("the page's Markdown twin lists every entry with its date", async () => {
+    const real = parseChangelog(await Bun.file("CHANGELOG.md").text());
+    const twin = PUBLIC_PAGE_META["/changelog"].markdown;
+    for (const r of real) expect(twin).toContain(`## ${r.version} (${r.date})`);
+  });
+});
+
+describe("release headings", () => {
+  const [since, dated, plain] = parseChangelog(
+    "## Since 1.1.0 (2026-12-07)\n\n- a\n\n## 1.1.0 (2026-11-09)\n\n- b\n\n## 1.0.0\n\n- c\n",
+  );
+
+  test("split the date out of the version", () => {
+    expect(dated).toMatchObject({ version: "1.1.0", date: "2026-11-09", unreleased: false });
+    expect(plain).toMatchObject({ version: "1.0.0", date: undefined, unreleased: false });
+  });
+
+  test("mark the Since section unreleased", () => {
+    expect(since).toMatchObject({ version: "Since 1.1.0", unreleased: true });
+  });
+
+  test("format the date in words", () => {
+    expect(formatReleaseDate("2026-10-09")).toBe("9 October 2026");
   });
 });
 
