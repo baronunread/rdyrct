@@ -220,11 +220,35 @@ describe("re-checking on a click", () => {
 
     await clickOn(first, firstUrl);
     expect((await riskRow(first))?.risk_score).toBe(100);
-
-    // Second click, same host: the cache is warm, and this link still has to
-    // come away with the verdict.
-    await clickOn(second, secondUrl);
     expect((await riskRow(second))?.risk_score).toBe(100);
+  });
+
+  it("stamps a host whose links are more than one statement can bind", async () => {
+    // 120 stale links on one host is 5 + 2 * 120 values for a single update, over D1's 100-parameter cap,
+    // so the write goes out in chunks and every link still has to come away stamped.
+    stubResolver();
+    // The org row comes from a real create; the rest are inserted straight so the host has more links
+    // than one update statement could bind.
+    await createLink(await freeOwnerCookie(), CLEAN);
+    const rows = Array.from({ length: 120 }, (_, i) => ({
+      id: `many-${i}`,
+      slug: `many-${i}`,
+      destination: `https://malware.example/${i}`,
+    }));
+    await env.DB.batch(
+      rows.map((row) =>
+        env.DB.prepare(
+          "insert into links (id, org_id, slug, destination, created_at) values (?, 'org-1', ?, ?, 0)",
+        ).bind(row.id, row.slug, row.destination),
+      ),
+    );
+
+    await clickOn(rows[0].id, rows[0].destination);
+
+    const { results } = await env.DB.prepare(
+      "select risk_score from links where id like 'many-%'",
+    ).all<{ risk_score: number | null }>();
+    expect(results.map((row) => row.risk_score)).toEqual(rows.map(() => 100));
   });
 
   it("sends D1 nothing for a second click on a link already stamped (#489)", async () => {
