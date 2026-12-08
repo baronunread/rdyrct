@@ -390,6 +390,7 @@ test("the changelog shows the latest release and pricing links to the comparison
   await page.goto("/changelog");
   await expect(page.getByRole("heading", { level: 1, name: "Changelog" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "1.0.0" })).toBeVisible();
+  await expect(page.locator('time[datetime="2026-10-09"]')).toHaveText("9 October 2026");
   await page.goto("/pricing");
   await page.getByRole("link", { name: "See how rdyrct compares" }).click();
   await expect(page).toHaveURL(/\/compare$/);

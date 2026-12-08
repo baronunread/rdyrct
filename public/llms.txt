@@ -58,7 +58,7 @@
 - [Self-hosted deployment instructions](https://github.com/baronunread/rdyrct)
 - [Pricing](https://rdyrct.com/pricing) (request `Accept: text/markdown` for Markdown)
 - [Development roadmap](https://rdyrct.com/roadmap)
-- [Changelog](https://rdyrct.com/changelog)
+- [Changelog](https://rdyrct.com/changelog) (every release dated, from 1.0.0 on 9 October 2026)
 - [Compare rdyrct with other shorteners](https://rdyrct.com/compare)
 - [rdyrct vs Bitly](https://rdyrct.com/bitly-alternative)
 - [rdyrct vs Rebrandly](https://rdyrct.com/rebrandly-alternative)
