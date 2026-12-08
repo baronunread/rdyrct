@@ -129,6 +129,10 @@
     "wrangler": "^4.164.0"
   },
   "overrides": {
+    "body-parser": "2.4.0",
+    "dompurify": "3.4.17",
+    "fast-uri": "3.1.9",
+    "source-map-js": "1.2.4",
     "zod": "4.6.6"
   },
   "packageManager": "bun@1.4.4",
