@@ -417,6 +417,17 @@ orgRoutes.delete(
     if (memberships.length === 1 && memberships[0]?.orgId === orgId)
       throw new HTTPException(409, { message: ONLY_ORG_MESSAGE, cause: { code: "only_org" } });
     await deleteOrg(c.var.db, c.env, orgId);
+    // deleteOrg only flags the org and starts the async teardown workflow, so this
+    // records the owner's delete request: a named request action, not `org.delete`,
+    // so the trail cannot be read as a completed teardown.
+    const log = c.get("log");
+    log.set({ org: { id: orgId }, deletion: { state: "requested" } });
+    log.audit({
+      action: "org.delete_requested",
+      actor: { type: "user", id: c.var.user!.id },
+      target: { type: "org", id: orgId },
+      outcome: "success",
+    });
     return c.json({ ok: true });
   },
 );
@@ -491,6 +502,16 @@ orgRoutes.patch("/:orgId/members/:userId", requireOrgRole("admin"), async (c) =>
       message: `This plan allows ${limits.members} members who can make changes: set someone else to viewer first`,
       cause: { code: "member_limit" },
     });
+  // A role decides what the member can read and change, so the change goes on
+  // the audit trail with both sides: who granted it and to whom.
+  const log = c.get("log");
+  log.set({ org: { id: orgId }, member: { id: targetId, role } });
+  log.audit({
+    action: "member.role",
+    actor: { type: "user", id: c.var.user!.id },
+    target: { type: "user", id: targetId },
+    outcome: "success",
+  });
   return c.json({ ok: true });
 });
 
@@ -501,6 +522,14 @@ orgRoutes.delete("/:orgId/members/:userId", requireOrgRole("admin"), async (c) =
     c.req.param("userId"),
   );
   await c.var.db.delete(schema.orgMembers).where(memberWhere(orgId, targetId));
+  const log = c.get("log");
+  log.set({ org: { id: orgId }, member: { id: targetId } });
+  log.audit({
+    action: "member.remove",
+    actor: { type: "user", id: c.var.user!.id },
+    target: { type: "user", id: targetId },
+    outcome: "success",
+  });
   // One fewer member can bring the org under its cap, which gives demoted ones their roles back (#486).
   await reconcileAfterDelete(c.env, c.var.db, orgId, "members");
   return c.json({ ok: true });
@@ -632,6 +661,7 @@ async function mailInvites(
 }
 
 orgRoutes.post("/:orgId/invites", requireOrgRole("admin"), async (c) => {
+  const log = c.get("log");
   let rawBody: JsonValue;
   try {
     rawBody = await c.req.json();
@@ -660,6 +690,12 @@ orgRoutes.post("/:orgId/invites", requireOrgRole("admin"), async (c) => {
   if (emails.length === 0) {
     const invite = { ...base, token: uid(24), email: null };
     await db.insert(schema.invites).values(invite);
+    log.audit({
+      action: "invite.create",
+      actor: { type: "user", id: c.var.user!.id },
+      target: { type: "org", id: orgId },
+      outcome: "success",
+    });
     return c.json(
       { invites: [inviteDTO(invite)], failed: [], reused: [] } satisfies InvitesCreated,
       201,
@@ -694,23 +730,40 @@ orgRoutes.post("/:orgId/invites", requireOrgRole("admin"), async (c) => {
   const reused = resend ? [] : created.flatMap((i) => (openToken.has(i.email) ? [i.email] : []));
   const { failed, error } = await mailInvites(c.env, org?.name ?? "rdyrct", toMail);
   if (error) {
-    const log = c.get("log");
     // Counts only: the addresses are personal data.
-    log?.set({ invites: { failed: failed.length, sent: toMail.length - failed.length } });
-    log?.error(error);
+    log.set({ invites: { failed: failed.length, sent: toMail.length - failed.length } });
+    log.error(error);
   }
+  log.audit({
+    action: "invite.create",
+    actor: { type: "user", id: c.var.user!.id },
+    target: { type: "org", id: orgId },
+    outcome: "success",
+  });
   return c.json({ invites: created.map(inviteDTO), failed, reused } satisfies InvitesCreated, 201);
 });
 
 orgRoutes.delete("/:orgId/invites/:token", requireOrgRole("admin"), async (c) => {
-  await c.var.db
+  const token = c.req.param("token");
+  const orgId = c.req.param("orgId");
+  const result = await c.var.db
     .delete(schema.invites)
-    .where(
-      and(
-        eq(schema.invites.token, c.req.param("token")),
-        eq(schema.invites.orgId, c.req.param("orgId")),
-      ),
-    );
+    .where(and(eq(schema.invites.token, token), eq(schema.invites.orgId, orgId)));
+  // A stale, already-used or foreign token matches no row: record that nothing was revoked.
+  const revoked = (result.meta.changes ?? 0) > 0;
+  const log = c.get("log");
+  log.set({ org: { id: orgId }, invite: { token, revoked } });
+  const actor = { type: "user" as const, id: c.var.user!.id };
+  const target = { type: "invite" as const, id: token };
+  if (revoked) log.audit({ action: "invite.revoke", actor, target, outcome: "success" });
+  else
+    log.audit({
+      action: "invite.revoke",
+      actor,
+      target,
+      outcome: "denied",
+      reason: "No invite matched this token",
+    });
   return c.json({ ok: true });
 });
 
