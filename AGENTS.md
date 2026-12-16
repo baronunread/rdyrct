@@ -172,13 +172,15 @@ Workers globals in one directory, so they need untangling first.
 **Checks run in one place each.** The pre-commit hook only formats staged
 files, because that is the one job that repairs instead of complaining.
 Everything that reports runs in CI, where nobody can pass `--no-verify`:
-`.github/workflows/test.yml` runs the same checks as `bun run verify:e2e`,
-split across parallel jobs (static checks, unit/worker tests, the
-production and self-host builds, and a 6-way sharded e2e run) to cut
-wall-clock time, and
-`.github/workflows/react-doctor.yml` blocks on any new react-doctor finding
-(changed files, against the merge base) for PRs and main. On a PR the e2e
-run goes through [leanest](https://github.com/baronunread/leanest), which
+`.github/workflows/ci.yml` runs the same checks as `bun run verify:e2e`.
+A `Changed files` job classifies the PR diff so docs-only PRs skip the heavy
+jobs, and draft PRs skip them until marked ready; a workflow edit forces every
+job on. `Typecheck, lint and test` runs build, format, lint, typecheck, unit
+tests, worker tests, self-host worker tests and fallow. Separate jobs run
+Style Doctor, the production and self-host browser builds, the 6-way sharded
+browser run, React Doctor (blocking on any new finding against the merge
+base) and the observability score gate. On a PR the e2e run goes through
+[leanest](https://github.com/baronunread/leanest), which
 runs only the specs the diff could affect, and every spec when it is unsure.
 A push to main always runs the full suite. The shards split the spec
 files by duration (`tests/e2e/shards.ts`, `E2E_SHARD=2/6`), not by test

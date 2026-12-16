@@ -1,0 +1,278 @@
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changed files
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.flags.outputs.code }}
+      docs: ${{ steps.flags.outputs.docs }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed files
+        id: flags
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")
+          if echo "$files" | grep -Eq '^\.github/(workflows|actions)/'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          doc='\.(md|mdx)$|^docs/|^LICENSE$|^\.claude/skills/|^\.agents/skills/|^skills/'
+          if [ -z "$files" ] || echo "$files" | grep -Evq "$doc"; then code=true; else code=false; fi
+          if echo "$files" | grep -Eq "$doc"; then docs=true; else docs=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Typecheck, lint and test
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Restore node_modules cache
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node_modules-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build Worker and prerender public pages
+        run: bun run build
+      - name: Check formatting
+        run: |
+          bun run format:check || {
+            echo "::error::Formatting check failed. Run: bun run format"
+            exit 1
+          }
+      - name: Lint
+        run: bun run lint
+      - name: Typecheck
+        run: bun run check
+      - name: Run unit tests
+        run: bun run test
+      - name: Run worker tests
+        run: bun run test:worker
+      - name: Run self-host worker tests
+        run: bun run test:worker:self-host
+      - name: Run fallow audit
+        run: bun run fallow
+
+  docs:
+    name: Style Doctor
+    needs: changes
+    if: needs.changes.outputs.docs == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Restore node_modules cache
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node_modules-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Run Style Doctor on changed docs
+        run: bun run style
+
+  self-host:
+    name: Self-hosted build browser tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Restore node_modules cache
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node_modules-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Run browser tests against the self-hosted build
+        run: bun run e2e:self-host
+
+  production:
+    name: Production build browser tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Restore node_modules cache
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node_modules-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Run browser tests against the production build
+        run: bun run e2e:production
+      - name: Upload traces and report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-production
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+
+  browser:
+    name: Browser tests (shard ${{ matrix.shard }}/6)
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Restore node_modules cache
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node_modules-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Run affected browser tests (PR)
+        if: github.event_name == 'pull_request'
+        uses: baronunread/leanest@v0.2.7
+        env:
+          E2E_SHARD: ${{ matrix.shard }}/6
+        with:
+          framework: playwright
+          args: --pass-with-no-tests
+          comment: ${{ matrix.shard == 1 }}
+      - name: Run full browser suite (main and manual runs)
+        if: github.event_name != 'pull_request'
+        env:
+          E2E_SHARD: ${{ matrix.shard }}/6
+        run: bunx playwright test
+      - name: Upload traces and report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-shard-${{ matrix.shard }}
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+      - name: Upload timings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-timings-${{ matrix.shard }}
+          path: e2e-timings/report.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  react-doctor:
+    name: React Doctor
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      statuses: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Run React Doctor on changed files
+        uses: millionco/react-doctor@v2
+        with:
+          blocking: warning
+
+  observability:
+    name: Observability score
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run evlog map score gate
+        uses: evloghq/action@9e0020fc8f3e60bb63121ee0008b41229d77f809
+        with:
+          version: 0.9.0
+          min-score: "100"
+          comment: on-failure
+          telemetry: false

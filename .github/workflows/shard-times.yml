@@ -45,7 +45,7 @@ jobs:
       # Five runs, so one slow runner does not skew a file.
       - name: Download timings from main's last five runs
         run: |
-          gh run list --workflow test.yml --branch main --event push --status success \
+          gh run list --workflow ci.yml --branch main --event push --status success \
             --limit 5 --json databaseId --jq '.[].databaseId' |
           while read -r id; do
             gh run download "$id" --pattern 'e2e-timings-*' --dir "timings/$id" || true
