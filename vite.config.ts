@@ -111,4 +111,18 @@ export default defineConfig(async (): Promise<UserConfig> => ({
     manifest: true,
     sourcemap: process.env.POSTHOG_SOURCEMAPS === "1" ? "hidden" : false,
   },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              // 16 KiB measured on rdyrct: roughly halves JS requests with near-minimal gzip cost.
+              inlineChunks: { maxSize: 16 * 1024 },
+            },
+          },
+        },
+      },
+    },
+  },
 }));

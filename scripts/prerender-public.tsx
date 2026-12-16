@@ -39,16 +39,27 @@ function renderApp() {
   });
 }
 
-type ManifestChunk = { file: string; css?: string[]; imports?: string[] };
+type ManifestChunk = { file: string; css?: string[]; imports?: string[]; name?: string };
 const manifestPath = `${dir}/.vite/manifest.json`;
 const manifest: Record<string, ManifestChunk> = await Bun.file(manifestPath).json();
 // Read once, and gone before anything can fail: dist/ is served as is.
 await rm(manifestPath);
 
+/** inlineChunks can drop a dynamic entry's source key; fall back to its chunk name. */
+function manifestEntry(source: string) {
+  const direct = manifest[source];
+  if (direct) return direct;
+  const name = source
+    .split("/")
+    .pop()!
+    .replace(/\.[^.]+$/, "");
+  return Object.values(manifest).find((chunk) => chunk.name === name);
+}
+
 /** Preload tags for a route's chunks. Without them the browser learns about
  *  the route only after the entry runs its import(), one round trip late. */
 function preloadTags(source: string) {
-  const chunk = manifest[source];
+  const chunk = manifestEntry(source);
   if (!chunk) throw new Error(`${source} is not in the build manifest`);
   const files = [chunk.file, ...(chunk.imports ?? []).map((key) => manifest[key].file)];
   return [
