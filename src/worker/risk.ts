@@ -5,7 +5,6 @@
  */
 import * as v from "valibot";
 import type { Env } from "./env";
-import { stripUtmParams } from "./util";
 import { logFailure } from "./log-failure";
 
 export type RiskVerdict = {
@@ -395,37 +394,74 @@ export async function revalidateOnRedirect(
         expirationTtl: HOST_VERDICT_TTL_SECONDS,
       });
 
-    // Every link on the host, not only the clicked one: otherwise the rest stayed unscored and hid
-    // from the admin table, which sorts by score. A link already stamped by this isolate is skipped (#489).
+    // Every link on the host, not only the clicked one: the rest stayed unscored and hid from the
+    // admin table, which sorts by score. A link this isolate already stamped is skipped (#489).
     const destination = destinationHash(hit.url);
     const now = Date.now();
     const stamped = recentlyStamped.get(hit.linkId);
     if (cached && stamped && stamped.destination === destination && stamped.until > now) return;
 
-    // The conditions keep the statement cheap, and stop a KV entry that predates an edit relabelling the link.
-    const result = await env.DB.prepare(
-      `update links set risk_score = ?, risk_reasons = ?, risk_checked_at = ?, risk_provider = ?
-       where id = ? and destination = ? and (risk_checked_at is null or risk_checked_at < ?)`,
+    // The host is not a column, so the org's stale links whose destination mentions it are the
+    // candidates and hostnameOf keeps the ones really on it. The age filter stops a KV entry
+    // that predates an edit relabelling the link.
+    const staleBefore = now - HOST_VERDICT_TTL_SECONDS * 1000;
+    const { results } = await env.DB.prepare(
+      `select id, destination from links
+        where org_id = ? and destination like ? and (risk_checked_at is null or risk_checked_at < ?)`,
     )
-      .bind(
-        verdict.score,
-        JSON.stringify(verdict.reasons),
-        now,
-        verdict.provider,
-        hit.linkId,
-        stripUtmParams(hit.url),
-        now - HOST_VERDICT_TTL_SECONDS * 1000,
-      )
-      .run();
+      .bind(hit.orgId, `%${hostname}%`, staleBefore)
+      .all<{ id: string; destination: string }>();
+
+    const candidates = results.filter((row) => hostnameOf(row.destination) === hostname);
+    if (!candidates.length) return;
+
+    const written = await stampHost(env.DB, candidates, verdict, now, staleBefore);
     // A row this wrote is fresh for the whole TTL; one left alone was scored at an unknown time, so skip only for a while.
     rememberStamp(
       hit.linkId,
       destination,
-      now + (result.meta.changes > 0 ? HOST_VERDICT_TTL_SECONDS * 1000 : STAMP_RECHECK_MS),
+      now + (written > 0 ? HOST_VERDICT_TTL_SECONDS * 1000 : STAMP_RECHECK_MS),
     );
   } catch (error) {
     logFailure("risk_revalidate_failed", error, { linkId: hit.linkId });
   }
+}
+
+// Each statement binds a chunk's ids, their destinations again and the age bound, so the count stays under D1's
+// 100 bound parameters; the destination is re-asserted on the write so an edit between the read and the write is skipped.
+const HOST_STAMP_CHUNK = 40;
+
+async function stampHost(
+  d1: D1Database,
+  rows: { id: string; destination: string }[],
+  verdict: RiskVerdict,
+  now: number,
+  staleBefore: number,
+): Promise<number> {
+  const statements: D1PreparedStatement[] = [];
+  for (let start = 0; start < rows.length; start += HOST_STAMP_CHUNK) {
+    const chunk = rows.slice(start, start + HOST_STAMP_CHUNK);
+    const marks = chunk.map(() => "?").join(",");
+    statements.push(
+      d1
+        .prepare(
+          `update links set risk_score = ?, risk_reasons = ?, risk_checked_at = ?, risk_provider = ?
+            where id in (${marks}) and destination in (${marks})
+              and (risk_checked_at is null or risk_checked_at < ?)`,
+        )
+        .bind(
+          verdict.score,
+          JSON.stringify(verdict.reasons),
+          now,
+          verdict.provider,
+          ...chunk.map((row) => row.id),
+          ...chunk.map((row) => row.destination),
+          staleBefore,
+        ),
+    );
+  }
+  const results = await d1.batch(statements);
+  return results.reduce((sum, result) => sum + result.meta.changes, 0);
 }
 
 function hostnameOf(destination: string): string | null {
